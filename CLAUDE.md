@@ -83,6 +83,8 @@ command wraps both (`cern help`). In short, to choose:
 - `data/neurobench/cases/` — 600 cases across 20 conditions; `data/neurobench/splits/` whole
   conditions held out: train 419, validation 60, test 119 (2 excluded; `split_manifest.json`)
 - `data/review/annotations/{version}/{reviewer_code}/{case_id}.json` — annotation runtime data (gitignored)
+- `paper/results/` — the numbers of the paper: `collect.py` reads the run summaries on EOS into `runs.csv`
+  and `summary.csv`; `campaigns.yaml` marks the runs that must not be quoted
 - `web/` — dashboard (port 5173 in dev, or `web/dist` served by the run API at `/`): profile picker,
   live runs over `POST /runs/stream`, episode replay, case policy and reward panels
 - `web-review/` — review UI (port 5174); `outputs/`, `data/episodes/`, `training_data/` are gitignored

@@ -28,6 +28,7 @@ from ..model_registry import KEY_TO_MODEL
 
 # fla's TileLang backend needs nvcc (absent on the training host); use the Triton kernels.
 os.environ.setdefault("FLA_TILELANG", "0")
+from .adapter_keys import rename_for_serving
 from .storage import WEIGHTS_ROOT, require_eos
 from .data.episodes import load_case_map, load_episode_records, sft_rows
 
@@ -93,7 +94,7 @@ def train(
         import torch
         from datasets import Dataset
         from peft import LoraConfig
-        from transformers import AutoModelForCausalLM, AutoTokenizer
+        from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
         from trl import SFTConfig, SFTTrainer
     except ImportError as exc:
         raise RuntimeError("install the 'training' optional dependencies to run SFT") from exc
@@ -168,6 +169,9 @@ def train(
     )
     trainer.train()
     trainer.save_model(output_dir)
+    if hasattr(AutoConfig.from_pretrained(model_id), "text_config"):
+        # A multimodal checkpoint trained through its text model: use the served layer names.
+        rename_for_serving(Path(output_dir))
     tokenizer.save_pretrained(output_dir)
     Path(output_dir, "train_log.json").write_text(json.dumps(trainer.state.log_history, indent=2))
 

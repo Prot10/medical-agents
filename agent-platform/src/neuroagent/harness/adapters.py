@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from neuroagent_schemas import ClinicalAction, SubmitAssessment, ToolAction
@@ -48,6 +49,30 @@ SUBMIT_TOOL = {
         "parameters": _SUBMIT_PARAMETERS,
     },
 }
+
+
+_JSON_TYPES = {"array": list, "object": dict, "boolean": bool, "integer": int, "number": (int, float)}
+
+
+def _decode_text_values(arguments: dict[str, Any], schema: dict[str, Any]) -> dict[str, Any]:
+    """Arguments with each value written as text decoded to the type its schema asks for.
+
+    Llama 3.3 writes lists and booleans as strings (``"[\\"a\\"]"``, ``"true"``) in most calls. A value
+    is decoded only when the schema's single declared type is not string and the text is JSON of
+    exactly that type; anything else is left for validation to reject. Same rule for every model.
+    """
+    decoded = dict(arguments)
+    for name, value in arguments.items():
+        expected = schema.get("properties", {}).get(name, {}).get("type")
+        if not isinstance(value, str) or not isinstance(expected, str) or expected not in _JSON_TYPES:
+            continue
+        try:
+            parsed = json.loads(value.strip().lower() if expected == "boolean" else value)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, _JSON_TYPES[expected]) and (expected == "boolean" or not isinstance(parsed, bool)):
+            decoded[name] = parsed
+    return decoded
 
 
 def _usage(response: Any, key: str) -> int:
@@ -124,11 +149,13 @@ class NativeToolModelAdapter:
         if len(calls) != 1:
             raise ActionDecodeError(f"expected exactly one function call, received {len(calls)}")
         call = calls[0]
+        schemas = {item["function"]["name"]: item["function"]["parameters"] for item in tools}
+        arguments = _decode_text_values(call.arguments, schemas.get(call.name, {}))
         try:
             action = (
-                SubmitAssessment(**call.arguments)
+                SubmitAssessment(**arguments)
                 if call.name == SUBMIT_NAME
-                else ToolAction(tool_name=call.name, arguments=call.arguments)
+                else ToolAction(tool_name=call.name, arguments=arguments)
             )
         except ValidationError as exc:
             raise ActionDecodeError(str(exc)) from exc
