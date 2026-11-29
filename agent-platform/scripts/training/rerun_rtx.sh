@@ -57,10 +57,11 @@ sft() {
   python "$CODE/sft_gate.py" --base Qwen/Qwen3.5-9B --models v1 v2 v3 v3old --require v1 v2 v3 > "$L/sft/gate.txt" 2> "$L/sft/gate.err"
   local ok=$?; mark "sft gate exit=$ok $(tail -1 "$L/sft/gate.txt") $(tail -1 "$L/sft/gate.err" | cut -c1-200)"; save
   [ $ok = 0 ] || return 1
+  local val train; val=$(cat data/neurobench/splits/validation_cases.txt); train=$(cat data/neurobench/splits/train_cases.txt)
   for v in base v1 v2 v3; do
     served=$v; [ $v = base ] && served=
-    for s in 0 1 2; do bench "$L/sft/validation/$v/seed-$s" policy-qwen3.5-9b $s 24 --split validation ${served:+--served-model $served}; done
-    bench "$L/sft/train/$v/seed-0" policy-qwen3.5-9b 0 24 --split train ${served:+--served-model $served}
+    for s in 0 1 2; do bench "$L/sft/validation/$v/seed-$s" policy-qwen3.5-9b $s 24 ${served:+--served-model $served} --cases $val; done
+    bench "$L/sft/train/$v/seed-0" policy-qwen3.5-9b 0 24 ${served:+--served-model $served} --cases $train
   done
   best=$(python - "$L/sft" <<'PY'
 import glob, json, statistics, sys
