@@ -1,0 +1,24 @@
+# One entry per run campaign on EOS (/eos/project-d/diagbox/dvc/aprotani/medical-agents/runs/<name>).
+# `invalid` lists label prefixes (the path below the campaign, without the seed) whose numbers must not
+# be quoted, with the reason; collect.py writes both columns and summary.csv leaves those rows out.
+baselines_test_20261125:
+  split: test
+  what: Fig. 2 and Fig. 6 baselines, 119 cases x 3 seeds
+  invalid:
+    qwen3.5-9b/sft: "adapter layer names did not match the served model (see paper/decisions.md, 29 Nov)"
+    llama-3.3-70b: "0% completed: lists and booleans written as text were rejected (fixed 29 Nov, to rerun)"
+sft_tune_20261125:
+  split: from label
+  what: SFT v1-v3 on validation (60 x 3 seeds) and on 60 training cases (seed 0)
+  invalid:
+    validation/v: "adapter layer names did not match the served model"
+    train60/v: "adapter layer names did not match the served model"
+e1_qwen3.5-9b:
+  split: validation
+  what: E1 seed 1, both arms, checkpoints; scored on the reward of the time (before v3)
+e1_qwen3.5-9b-policy-v3:
+  split: validation
+  what: E1 seed 1, policy arm retrained on reward v3
+thinking_val_20261117:
+  split: validation
+  what: thinking off and on at three budgets
