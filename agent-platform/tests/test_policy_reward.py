@@ -306,3 +306,15 @@ def test_each_unjustified_action_costs_a_flat_penalty():
     assert clean.unjustified_actions == 0 and padded.unjustified_actions == 3
     assert padded.scalar <= clean.scalar - 3 * UNJUSTIFIED_PENALTY
     assert guess.scalar < padded.scalar < clean.scalar
+
+
+def test_a_training_run_can_change_the_penalty_and_the_scorer_id_says_so():
+    case = approved_case()
+    required = [criterion_action(c) for c in by_importance(case, "required")]
+    episode = make_episode(case, required + [required[0]] * 3)
+    default, doubled = ClinicalPolicyReward(), ClinicalPolicyReward(unjustified_penalty=0.06)
+    assert default.scorer_id == ClinicalPolicyReward.scorer_id and doubled.scorer_id.endswith("-p0.06")
+    gap = default.score(episode, case).scalar - doubled.score(episode, case).scalar
+    assert gap == pytest.approx(3 * 0.03, abs=1e-3)
+    with pytest.raises(ValueError):
+        ClinicalPolicyReward(unjustified_penalty=-0.01)

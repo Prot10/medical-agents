@@ -41,6 +41,7 @@ while true; do
     bash "$R/agent-platform/scripts/training/eval_checkpoints.sh" "$a" "$R/data/neurobench/splits/validation_cases.txt" \
       "$L/$r" 0 1 2 >> "$L/loop.log" 2>&1
     "$PYTHON" "$R/agent-platform/scripts/training/select_checkpoint.py" "$L/$r" --reward $r --allow-draft-policies \
+      ${PENALTY:+--unjustified-penalty "$PENALTY"} \
       --json "$L/$r/selection.json" > "$L/$r/selection.txt" 2>&1
     rsync -a --exclude adapters "$L/" "$OUT/" 2>/dev/null
   done

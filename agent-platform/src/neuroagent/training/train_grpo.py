@@ -40,7 +40,7 @@ from neuroagent_schemas import ClinicalEpisode, NeuroBenchCase, RunCompleted, Ru
 from ..datasets import DATASETS, DEFAULT_DATASET_VERSION, load_dataset, refuse_test_cases, split_case_ids
 from ..evaluation.manifest import run_manifest
 from ..evaluation.outcome_reward import OutcomeReward
-from ..evaluation.policy_reward import ClinicalPolicyReward
+from ..evaluation.policy_reward import UNJUSTIFIED_PENALTY, ClinicalPolicyReward
 from ..harness.adapters import SUBMIT_TOOL, NativeToolModelAdapter
 from .storage import WEIGHTS_ROOT, require_eos
 from ..harness.context import transcript
@@ -980,7 +980,11 @@ def main() -> None:
                         help="the optimized signal; E1 trains one arm with each, everything else equal")
     parser.add_argument("--outcome-budget-usd", type=float, help="B of the outcome reward, frozen before training")
     parser.add_argument("--outcome-cost-weight", type=float, default=0.15, help="w of the outcome reward; 0 = diagnosis only")
+    parser.add_argument("--unjustified-penalty", type=float, default=UNJUSTIFIED_PENALTY,
+                        help="policy reward: cost of each action that claims no criterion (the scorer's default: %(default)s)")
     args = parser.parse_args()
+    if args.reward == "outcome" and args.unjustified_penalty != UNJUSTIFIED_PENALTY:
+        parser.error("--unjustified-penalty belongs to --reward policy")
     weights = require_eos(args.weights_dir)
     if args.reward == "outcome":
         if args.outcome_budget_usd is None:
@@ -991,7 +995,9 @@ def main() -> None:
             require_approved=not args.allow_draft_policies,
         )
     else:
-        scorer = ClinicalPolicyReward(require_approved=not args.allow_draft_policies)
+        scorer = ClinicalPolicyReward(
+            require_approved=not args.allow_draft_policies, unjustified_penalty=args.unjustified_penalty
+        )
 
     dataset = DATASETS[DEFAULT_DATASET_VERSION]
     _, cases = load_dataset(dataset.path)

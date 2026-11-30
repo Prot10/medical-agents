@@ -23,7 +23,7 @@ from statistics import mean
 
 from neuroagent.datasets import DATASETS, DEFAULT_DATASET_VERSION, load_dataset, refuse_test_cases
 from neuroagent.evaluation.outcome_reward import OutcomeReward
-from neuroagent.evaluation.policy_reward import ClinicalPolicyReward
+from neuroagent.evaluation.policy_reward import UNJUSTIFIED_PENALTY, ClinicalPolicyReward
 from neuroagent.harness.free_order import typed_episode
 from neuroagent_schemas import ClinicalEpisode
 
@@ -50,6 +50,7 @@ def score_runs(eval_dir: Path, policy: ClinicalPolicyReward, outcome: OutcomeRew
             row["diagnosis"].append(p.diagnosis)
             row["required_coverage"].append(p.required_action_coverage)
             row["cost_usd"].append(episode.total_cost_usd)
+            row["unjustified"].append(float(p.unjustified_actions))
             row["tool_calls"].append(float(len(episode.tool_actions)))
     refuse_test_cases({case_id for rows in per_case.values() for case_id in rows})
     common = set.intersection(*(set(rows) for rows in per_case.values())) if per_case else set()
@@ -72,13 +73,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--reward", choices=["policy", "outcome"], required=True, help="the arm's training reward")
     parser.add_argument("--outcome-budget-usd", type=float, default=5913.0, help="B, frozen for E1 (decision D6)")
     parser.add_argument("--outcome-cost-weight", type=float, default=0.15)
+    parser.add_argument("--unjustified-penalty", type=float, default=UNJUSTIFIED_PENALTY, help="the penalty the policy arm was trained with")
     parser.add_argument("--allow-draft-policies", action="store_true")
     parser.add_argument("--json", type=Path, help="write the table and the choice here")
     args = parser.parse_args(argv)
 
     _, cases = load_dataset(DATASETS[DEFAULT_DATASET_VERSION].path)
     approved = not args.allow_draft_policies
-    policy = ClinicalPolicyReward(require_approved=approved)
+    policy = ClinicalPolicyReward(require_approved=approved, unjustified_penalty=args.unjustified_penalty)
     outcome = OutcomeReward(budget_usd=args.outcome_budget_usd, cost_weight=args.outcome_cost_weight, require_approved=approved)
     table = score_runs(args.eval_dir, policy, outcome, cases)
     checkpoints = {tag: row for tag, row in table.items() if row["step"] is not None}
@@ -90,14 +92,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"warning: runs have different seeds {sorted(seed_sets)}; compare complete runs only", file=sys.stderr)
     best = max(sorted(checkpoints, key=lambda t: checkpoints[t]["step"]), key=lambda t: checkpoints[t][args.reward])
 
-    keys = ["policy", "outcome", "diagnosis", "required_coverage", "tool_calls", "cost_usd"]
+    keys = ["policy", "outcome", "diagnosis", "required_coverage", "unjustified", "tool_calls", "cost_usd"]
     print(f"{'run':<18}" + "".join(f"{k:>18}" for k in keys))
     for tag in sorted(table, key=lambda t: -1 if table[t]["step"] is None else table[t]["step"]):
         mark = "  <- selected" if tag == best else ""
         print(f"{tag:<18}" + "".join(f"{table[tag][k]:>18.3f}" for k in keys) + mark)
     print(f"selected by the {args.reward} reward: {best}")
     if args.json:
-        args.json.write_text(json.dumps({"reward": args.reward, "selected": best, "table": table,
+        args.json.write_text(json.dumps({"reward": args.reward, "selected": best, "table": table, "unjustified_penalty": args.unjustified_penalty,
                                          "outcome_budget_usd": args.outcome_budget_usd,
                                          "outcome_cost_weight": args.outcome_cost_weight}, indent=2))
     return 0

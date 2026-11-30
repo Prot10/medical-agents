@@ -11,6 +11,7 @@
 # One arm only, in its own folders (13 Nov 2026, policy reward v3):
 #   ARMS=policy L=/tmp/e1-v3/seed-1 OUT=<runs>/e1_qwen3.5-9b-policy-v3/seed-1 WEIGHTS=<ckpts>/qwen3.5-9b-policy-v3 ...
 # L and WEIGHTS must be new for a new reward: --resume would otherwise continue the old run's checkpoints.
+# PENALTY=0.06 trains the policy arm with another cost per unjustified action (default: the scorer's 0.03).
 # Writes /tmp/e1 (logs, rollouts), synced to $OUT every 15 min; adapters and checkpoints go to $WEIGHTS on EOS.
 # A crashed arm resumes from its last checkpoint (3 attempts). Ends with E1_EXIT=done in $OUT/status.txt.
 set -uo pipefail
@@ -68,7 +69,7 @@ arm() {  # arm REWARD [extra args]
 pids=()
 for r in $ARMS; do
   [ ${#pids[@]} -gt 0 ] && sleep 180
-  if [ "$r" = outcome ]; then arm outcome --outcome-budget-usd "$B" --outcome-cost-weight 0.15 & else arm "$r" & fi
+  if [ "$r" = outcome ]; then arm outcome --outcome-budget-usd "$B" --outcome-cost-weight 0.15 & else arm "$r" ${PENALTY:+--unjustified-penalty "$PENALTY"} & fi
   pids+=($!)
 done
 wait "${pids[@]}"

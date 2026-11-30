@@ -61,8 +61,15 @@ class ClinicalPolicyReward:
     # v3 (13 Nov 2026): every unjustified action costs UNJUSTIFIED_PENALTY (see score()).
     scorer_id = "clinical-policy-v3"
 
-    def __init__(self, *, require_approved: bool = True) -> None:
+    def __init__(self, *, require_approved: bool = True, unjustified_penalty: float = UNJUSTIFIED_PENALTY) -> None:
+        """``unjustified_penalty`` changes only for a training run that tests another value; every reported
+        score uses the default, and another value is written into ``scorer_id``."""
+        if unjustified_penalty < 0:
+            raise ValueError("the unjustified-action penalty must not be negative")
         self.require_approved = require_approved
+        self.unjustified_penalty = unjustified_penalty
+        if unjustified_penalty != UNJUSTIFIED_PENALTY:
+            self.scorer_id = f"{type(self).scorer_id}-p{unjustified_penalty:g}"
         self._costs = CostTracker()
 
     def score(self, episode: ClinicalEpisode, case: NeuroBenchCase) -> RewardBreakdown:
@@ -197,7 +204,7 @@ class ClinicalPolicyReward:
         # the cost. Each action that claims no criterion now costs a flat amount, so a test is worth
         # ordering only when the policy asks for it.
         unjustified = sum(not hit for hit in positive)
-        scalar -= UNJUSTIFIED_PENALTY * unjustified
+        scalar -= self.unjustified_penalty * unjustified
         scalar *= 1.0 / (1.0 + 0.1 * invalid)
         caps = []
         if any(item.severity is AvoidanceSeverity.CONTRAINDICATED for item in avoided_hits):
