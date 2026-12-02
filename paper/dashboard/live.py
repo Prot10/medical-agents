@@ -300,6 +300,8 @@ def serve(port: int = 8771, public: bool = False) -> None:
                 with LOCK:
                     body = json.dumps({**STATE.get("tables", {}), "loop_problem": STATE.get("tables_problem")}).encode()
                 self.answer(body, "application/json")
+            elif self.path.startswith("/check"):  # Andrea's hand check of the free-order translations (2 Dec)
+                self.answer((HERE.parent / "results" / "free_order_check" / "check.html").read_bytes())
             else:
                 self.answer((HERE / "live.html").read_bytes())
 

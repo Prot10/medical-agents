@@ -1,0 +1,1457 @@
+You are an independent judge with clinical knowledge. A benchmark lets a small language model order medical tests in free text (it does not see the hospital's list of tests). A translator model then maps each free-text order onto the hospital's catalogue, or refuses it. We need to know whether the translator is FAIR: it must neither help the ordering model (giving it a test or a value it did not really ask for) nor hinder it (refusing, or changing, an order that clearly names a test the catalogue has).
+
+For each of the 100 orders below, give one verdict:
+- "fair": a careful clinician would agree with the translation (or with the refusal).
+- "too_generous": the translation gives more than was ordered: a different or broader test, an added test, a value of an argument (contrast, study type, panel, specimen...) the order did not name, or it accepts an order that should have been refused as several tests, too vague, or not on the catalogue.
+- "too_strict": the translation refuses, narrows or changes an order that clearly names one test the catalogue has, or drops a value the order did name.
+
+Judge the clinical meaning, not wording. A refusal as "multiple" is fair only if the order really asks for more than one catalogue call. Leaving out an optional argument the order did not name is fair (the hospital default applies). Arguments not shown (clinical_context) are just the order text.
+
+The translator was given these instructions (they are context, not the standard; if following them gives an unfair result, say so):
+<translator_instructions>
+You translate a clinician's free-text order into a hospital's order catalogue.
+The catalogue is the list of function definitions below. Answer with one JSON object only:
+{"kind": "...", "tool_name": "...", "arguments": {...}, "message": "..."}
+
+kind is one of:
+- "mapped": the catalogue contains this same test. Give tool_name and arguments of exactly one
+  catalogue call. Never substitute a different test and never add tests the order did not ask
+  for: a single test the catalogue offers only inside a larger panel is off_catalogue, not the
+  panel. Set an argument only when the order names that value or its exact equivalent
+  ("continuous EEG" is the continuous ICU recording); leave out every optional argument the
+  order does not name, even when the catalogue offers several values (the hospital's default
+  applies). Set clinical_context to the order text. Several tests that are one catalogue call
+  (for example several lab panels) are one mapped call. An order for a catalogue procedure that
+  adds a purpose, volume or technique the catalogue does not model is still that procedure (a
+  large-volume lumbar puncture or CSF tap test is a lumbar puncture); the detail stays in
+  clinical_context. One assay that the catalogue splits into subtypes maps to all of them (VGCC
+  antibodies are the P/Q- and N-type assays). A step the order makes conditional ("if negative,
+  MRI"; "CSF if a lumbar puncture is done") is not part of the order: map the unconditional
+  test. Before calling an order off_catalogue, look in every enum of every catalogue function
+  for the same test under a synonym or abbreviation; a related, broader or different test is
+  not the same test.
+- "vague": the order names a test but leaves out a value of an argument the catalogue marks as
+  required (which study, specimen, procedure, test type), names a whole family of tests
+  ("basic labs", "hypercoagulable panel"), or leaves the choice between alternatives open
+  ("Holter or event recorder"). A missing optional argument is never vague. message is a short question asking
+  for the missing specification. Never list or suggest catalogue options.
+- "multiple": the order needs more than one catalogue call, including an order of several tests of
+  which only some are in the catalogue. message asks to order one test at a time.
+- "off_catalogue": a real test, examination or investigation the catalogue does not contain.
+- "not_a_test": a treatment, consultation, referral, admission or anything else that is not a
+  test. message says that only tests, investigations and examinations can be ordered.
+Use only enum values that appear in the catalogue. Leave tool_name and arguments empty unless
+kind is "mapped".
+</translator_instructions>
+
+The hospital catalogue (function definitions with their enums):
+<catalogue>
+[{"function": {"description": "Order and analyze an EEG recording. Specify the type: 'routine' (20-40 min, EUR 230), 'ambulatory' (24-72 hr home, EUR 644), 'video' (inpatient video-EEG, EUR 1104/day), or 'continuous_icu' (EUR 828/day). Returns classification (normal/abnormal), detected findings with locations, activating procedure results, and clinical impression. An interictal recording is often normal, which does not by itself exclude a paroxysmal disorder.", "name": "analyze_eeg", "parameters": {"properties": {"clinical_context": {"description": "Clinical context for the EEG interpretation.", "type": "string"}, "eeg_type": {"default": "routine", "description": "Type of EEG study. 'routine': 20-40 min outpatient. 'ambulatory': 24-72 hr home monitoring. 'video': inpatient video-EEG monitoring with time-locked video of the events. 'continuous_icu': continuous EEG in the intensive care unit.", "enum": ["ambulatory", "continuous_icu", "routine", "sleep_deprived", "video"], "type": "string"}, "focus_areas": {"description": "Specific areas or patterns to focus on.", "items": {"type": "string"}, "type": "array"}, "patient_age": {"description": "Patient age in years.", "type": "integer"}}, "required": ["clinical_context"], "type": "object"}}, "type": "function"}, {"function": {"description": "Order and analyze a brain MRI scan. Specify the protocol and whether contrast (gadolinium) is given. Returns findings with locations, signal characteristics, volumetrics, and clinical impression. Note: MRI is slower than CT — for emergency neuroimaging, use order_ct_scan instead.", "name": "analyze_brain_mri", "parameters": {"properties": {"clinical_context": {"description": "Clinical context and indication for the MRI.", "type": "string"}, "contrast": {"default": false, "description": "Whether gadolinium contrast is given.", "type": "boolean"}, "protocol": {"description": "MRI protocol to use. 'epilepsy': thin coronal hippocampal cuts (ILAE HARNESS-MRI). 'stroke': DWI emphasis + MRA. 'tumor': includes perfusion-weighted sequences. 'ms': sagittal FLAIR + post-contrast T1. 'dementia': volumetric with hippocampal assessment. 'orbits': fat-suppressed thin coronal and axial sections of the orbits and optic nerves. 'pituitary': thin sagittal and coronal sections of the sella. 'standard': general brain screen.", "enum": ["dementia", "epilepsy", "ms", "orbits", "pituitary", "standard", "stroke", "tumor"], "type": "string"}}, "required": ["clinical_context"], "type": "object"}}, "type": "function"}, {"function": {"description": "Analyze a 12-lead ECG (EUR 18). Returns rhythm, rate, PR/QRS/QT-QTc intervals, axis, conduction and repolarization, and clinical correlation. A resting tracing shows the rhythm only while it is recorded: a normal one does not exclude an intermittent rhythm disturbance. For prolonged rhythm monitoring (telemetry, Holter, event monitor, loop recorder), use order_cardiac_monitoring.", "name": "analyze_ecg", "parameters": {"properties": {"clinical_context": {"description": "Clinical context for the ECG interpretation.", "type": "string"}}, "required": ["clinical_context"], "type": "object"}}, "type": "function"}, {"function": {"description": "Interpret laboratory results. Name the individual assays you want in `panels` — each is priced and scored separately, so requesting a broad panel when one analyte answers the question costs more without adding diagnostic yield. Returns values with reference ranges, abnormality flags, and clinical interpretation.", "name": "interpret_labs", "parameters": {"properties": {"clinical_context": {"description": "Clinical context for lab interpretation.", "type": "string"}, "panels": {"description": "Individual assays or named panels to interpret. Each entry is billed separately, from EUR 5 (glucose, sodium) to EUR 2300 (`paraneoplastic_panel`). Prefer the specific assay the question needs.", "items": {"enum": ["24h_urinary_copper", "ABG", "ACE", "ADAMTS13", "ADAMTS13_inhibitor", "AED_levels", "AFP", "AMPA_receptor_IgG", "ANA", "ANCA", "AQP4_IgG", "AQP4_IgG_cell_based", "ASO", "BAL", "BMP", "BNP", "C3", "C4", "CASPR2_IgG", "CBC", "CD4_count", "CDT", "CK", "CMP", "CRP", "D_dimer", "ESR", "GABA_B_receptor_IgG", "GAD65_IgG", "HBV_DNA", "HIV", "HIV_viral_load", "HbA1c", "IFE", "IGRA", "IgA", "IgE", "IgG_subclasses", "LDH", "LFTs", "LGI1_IgG", "Lyme_serology", "MMA", "MOG_IgG", "MOG_IgG_cell_based", "NMDAR_IgG_cell_based", "NMO_MOG", "NSE", "PTH", "RBC_cholinesterase", "RF", "RPR", "SPEP", "TRAb", "TSH", "VEGF", "VZV_IgG", "aldolase", "ammonia", "androgen receptor CAG repeat", "anti-GM1 IgM", "anti-beta-2-glycoprotein-I IgG", "anti-beta-2-glycoprotein-I IgM", "anti_AChR", "anti_CCP", "anti_CNTN1", "anti_GQ1b_IgG", "anti_GT1a_IgG", "anti_HBc_IgG", "anti_JCV_antibody", "anti_Jo1", "anti_LRP4", "anti_MAG", "anti_MuSK", "anti_NF155", "anti_SOX1", "anti_SSA", "anti_SSB", "anti_TPO", "anti_VGCC_N", "anti_VGCC_PQ", "anti_b2GP1", "anti_cN1A", "anti_cardiolipin", "anti_dsDNA", "anti_intrinsic_factor", "anti_parietal_cell", "anti_thyroglobulin", "anticardiolipin IgG", "anticardiolipin IgM", "antiphospholipid", "antithrombin III", "autoimmune_basic", "autoimmune_encephalitis_panel", "beta-hCG", "beta2_microglobulin", "beta2_transferrin", "bilirubin", "blood_lead", "blood_mercury", "botulinum_toxin_assay", "calcium", "ceruloplasmin", "clustered_AChR_cell_based", "coagulation", "complement", "copper", "creatinine", "cryoglobulins", "cysticercosis_serology", "dementia_workup", "endocrine_panel", "eosinophil_count", "factor V Leiden", "fecal_porphyrins", "folate", "free_T3", "free_T4", "gastrin", "genetic", "glucose", "haptoglobin", "hepatitis_B_surface_antigen", "hepatitis_C_antibody", "homocysteine", "inflammatory_markers", "iron_studies", "lactate", "lipid_panel", "lithium_level", "lupus_anticoagulant", "m3243A_G_mtDNA", "magnesium", "myositis_panel", "niacin_B3", "paraneoplastic_panel", "peripheral smear", "phosphate", "plasma_cholinesterase", "plasma_free_metanephrines", "plasma_porphyrins", "plasma_progranulin", "procalcitonin", "prolactin", "protein_C", "protein_S", "prothrombin G20210A", "quantitative_Ig", "serum_copper", "serum_cryptococcal_antigen", "serum_free_light_chains", "serum_osmolality", "sodium", "thiamine_B1", "thyroid", "tox_screen", "toxoplasma_IgG", "treponemal_antibodies", "troponin", "type_and_screen", "urinalysis", "urine_ALA", "urine_PBG", "urine_arsenic", "urine_osmolality", "urine_porphyrins", "urine_sodium", "urine_thallium", "valproate_level", "vasculitis screen", "vitamin_B12", "vitamin_D", "zinc"], "type": "string"}, "type": "array"}, "patient_age": {"description": "Patient age in years.", "type": "integer"}, "patient_sex": {"description": "Patient sex (e.g., male, female).", "type": "string"}}, "required": ["clinical_context"], "type": "object"}}, "type": "function"}, {"function": {"description": "Analyze cerebrospinal fluid from a lumbar puncture, a shunt tap, an external ventricular drain or an extended lumbar drain. Cell count, protein and glucose are always reported; name the additional assays you want in `special_tests`, each of which is priced and scored separately. Returns interpretation and clinical correlation.", "name": "analyze_csf", "parameters": {"properties": {"clinical_context": {"description": "Clinical context for CSF interpretation.", "type": "string"}, "source": {"default": "lumbar_puncture", "description": "Where the CSF is drawn. 'lumbar_puncture' (default). 'shunt_tap': aspiration from the reservoir of an implanted ventricular shunt. 'external_ventricular_drain': a sample from the drain's sampling port in a patient with an EVD in place. 'lumbar_drain': extended lumbar drainage through an indwelling catheter (about 10 mL/h over 72 hours).", "enum": ["external_ventricular_drain", "lumbar_drain", "lumbar_puncture", "shunt_tap"], "type": "string"}, "special_tests": {"description": "Additional CSF assays to run, billed separately from the EUR 230 lumbar puncture: from EUR 18 (IgG index) to EUR 1840 (autoimmune panel). Each entry is one assay; order the ones the question calls for.", "items": {"enum": ["14_3_3_protein", "ACE_CSF", "ADA", "AMPA_receptor_antibodies", "Abeta42", "Abeta42_40_ratio", "CASPR2_antibodies", "CMV_PCR", "EBV_PCR", "GABA_B_receptor_antibodies", "GAD65_antibodies", "HIV_RNA", "HSV_PCR", "IgG_index", "JCV_PCR", "LGI1_antibodies", "Lyme_antibody_index", "MOG_antibodies", "NMDAR_antibodies", "NfH", "NfL", "RT_QuIC", "VDRL", "autoimmune_panel", "cryptococcal_antigen", "cytology", "flow_cytometry", "fungal_culture", "india_ink", "kappa_free_light_chain_index", "meningitis_panel", "mycobacterial_panel", "oligoclonal_bands", "phospho_tau", "total_tau", "toxoplasma_PCR", "xanthochromia_spectrophotometry"], "type": "string"}, "type": "array"}}, "required": ["clinical_context"], "type": "object"}}, "type": "function"}, {"function": {"description": "Search medical literature and clinical guidelines for evidence relevant to a clinical question. Returns relevant publications, guideline recommendations, and evidence levels.", "name": "search_medical_literature", "parameters": {"properties": {"max_results": {"default": 5, "description": "Maximum number of results to return.", "type": "integer"}, "query": {"description": "Clinical question or search query.", "type": "string"}}, "required": ["query"], "type": "object"}}, "type": "function"}, {"function": {"description": "Check drug interactions, contraindications, and formulary status for a proposed medication. Returns interactions with current medications, warnings, and alternative options.", "name": "check_drug_interactions", "parameters": {"properties": {"current_medications": {"description": "List of patient's current medications.", "items": {"type": "string"}, "type": "array"}, "drug": {"description": "The proposed medication to check.", "type": "string"}, "patient_conditions": {"description": "List of patient's medical conditions.", "items": {"type": "string"}, "type": "array"}}, "required": ["drug"], "type": "object"}}, "type": "function"}, {"function": {"description": "Order a CT scan of the head and neck — this tool images nothing else. CT is faster and cheaper than MRI, the emergency head study; CT angiography (CTA) images the cervical and intracranial arteries. Cost: EUR 184 base, +EUR 92 contrast, +EUR 184 CTA. For a CT of the chest, abdomen, pelvis or spine — including a CT pulmonary angiogram — use order_body_imaging; for a coronary study use order_advanced_imaging.", "name": "order_ct_scan", "parameters": {"properties": {"angiography": {"default": false, "description": "Whether CT angiography (CTA) of the cervical and intracranial arteries is added.", "type": "boolean"}, "clinical_context": {"description": "Clinical indication for the CT scan.", "type": "string"}, "contrast": {"default": false, "description": "Whether IV contrast is needed.", "type": "boolean"}}, "required": ["clinical_context"], "type": "object"}}, "type": "function"}, {"function": {"description": "Order echocardiography for cardiac structure and function: ventricular size and systolic function, wall thickness, valve morphology and gradients, atrial size, pulmonary pressures, pericardium, and intracardiac masses or thrombus. Costs run from EUR 276 (TTE) to EUR 552 (TEE). A structural finding is not by itself the cause of a symptom — report it against the mechanism under test.", "name": "order_echocardiogram", "parameters": {"properties": {"clinical_context": {"description": "Clinical indication for the echocardiogram.", "type": "string"}, "echo_type": {"default": "TTE", "description": "Type of echocardiogram. 'TTE': transthoracic — the standard study, non-invasive. 'TEE': transesophageal — close views of the atria, the left atrial appendage, the valves and the thoracic aorta that the transthoracic window cannot give. 'bubble_study': agitated-saline contrast for a right-to-left shunt. 'exercise_echo': imaging during or immediately after graded exercise, standing, sitting or semi-supine — the answer is a provoked outflow-tract gradient or an exercise-induced wall-motion or rhythm change that the resting study cannot show.", "enum": ["TEE", "TTE", "bubble_study", "exercise_echo"], "type": "string"}}, "required": ["clinical_context"], "type": "object"}}, "type": "function"}, {"function": {"description": "Order prolonged cardiac rhythm monitoring — the only study that can correlate a symptom with the rhythm at the moment it happens. Match the modality to how often events occur: inpatient telemetry (EUR 92/day) while the patient is at risk, holter_24h/holter_48h (EUR 138/184) for events at least weekly, an event monitor (EUR 230/276) when they are weeks apart, an implantable loop recorder (EUR 4600) when they are months apart; a device already implanted is interrogated (EUR 51). An unselected 24-hour recording in a patient with rare events is diagnostic in a very small minority. For a single 12-lead ECG, use analyze_ecg.", "name": "order_cardiac_monitoring", "parameters": {"properties": {"clinical_context": {"description": "Clinical indication for cardiac monitoring.", "type": "string"}, "monitor_type": {"default": "holter_24h", "description": "Type of monitoring. 'holter_24h'/'holter_48h': continuous recording. 'event_monitor_14d'/'event_monitor_30d': patient-activated, captures infrequent events. 'implantable_loop_recorder': months to years of monitoring. 'telemetry': inpatient continuous monitoring. 'device_interrogation': the stored rhythm diagnostics of a pacemaker, ICD or loop recorder already implanted (atrial high-rate episodes, AF burden).", "enum": ["device_interrogation", "event_monitor_14d", "event_monitor_30d", "holter_24h", "holter_48h", "implantable_loop_recorder", "telemetry"], "type": "string"}}, "required": ["clinical_context"], "type": "object"}}, "type": "function"}, {"function": {"description": "Order advanced imaging: molecular/PET studies, dopaminergic and cardiac sympathetic imaging, perfusion (MR or CT), spectroscopy, MR angiography and venography, ultrasound-based vascular studies, and second-line cardiac imaging beyond the echocardiogram. Costs vary by more than an order of magnitude — from EUR 230 (transcranial_doppler) to EUR 4600 (DaTscan) — so choose the modality that answers the specific question.", "name": "order_advanced_imaging", "parameters": {"properties": {"clinical_context": {"description": "Clinical indication for the advanced imaging study.", "type": "string"}, "modality": {"description": "Imaging modality. 'amyloid_PET'/'tau_PET': cerebral amyloid / tau deposition. 'FDG_PET': cerebral glucose metabolism; normal grey matter takes up FDG avidly. 'amino_acid_PET': 11C-methionine or 18F-FET — amino-acid transport, low in normal cortex. 'cardiac_FDG_PET': myocardial FDG uptake after dietary suppression of myocardial glucose uptake — a different study from the brain scan, not the same scan read differently. 'DaTscan': striatal dopamine transporter binding. 'MIBG_scan': cardiac sympathetic (postganglionic) innervation, as the heart-to-mediastinum ratio. 'perfusion_MRI': cerebral blood flow and rCBV. 'CT_perfusion': cerebral blood flow, blood volume and transit-time maps, with automated volumes of reduced flow. 'MR_spectroscopy': the brain metabolite spectrum (NAA, choline, creatine, lactate, lipids, myo-inositol). 'MR_angiography'/'MR_venography': arterial / venous sinus imaging. 'cardiac_MRI': cardiac function and myocardial tissue characterisation, with T1/T2 mapping and late gadolinium enhancement. 'coronary_CTA': non-invasive coronary anatomy. 'coronary_angiography': invasive catheter coronary angiography; an angiographic finding alone does not establish the cause of a symptom. 'carotid_duplex': extracranial carotid and vertebral flow velocities and plaque. 'transcranial_doppler': intracranial arterial flow velocities. 'functional_MRI': BOLD motor and language mapping and hemispheric language lateralisation. 'DTI_tractography': diffusion tractography of the corticospinal tract, arcuate fasciculus and optic radiations. 'whole_body_FDG_PET': whole-body 18F-FDG PET/CT, skull base to mid-thigh (a different acquisition from the cerebral 'FDG_PET').", "enum": ["CT_perfusion", "DTI_tractography", "DaTscan", "FDG_PET", "MIBG_scan", "MR_angiography", "MR_spectroscopy", "MR_venography", "amino_acid_PET", "amyloid_PET", "cardiac_FDG_PET", "cardiac_MRI", "carotid_duplex", "cerebral_angiography", "coronary_CTA", "coronary_angiography", "functional_MRI", "perfusion_MRI", "perfusion_SPECT", "tau_PET", "transcranial_doppler", "whole_body_FDG_PET"], "type": "string"}}, "required": ["clinical_context", "modality"], "type": "object"}}, "type": "function"}, {"function": {"description": "Order specialized neurological tests: nerve/muscle studies (emg_ncs, emg_single_fiber, repetitive_nerve_stimulation, nerve_biopsy, muscle_biopsy, skin_biopsy_iencf), evoked potentials (vep, ssep, baep), cognitive testing (neuropsych_battery), sleep studies (polysomnography), autonomic and cardiac workup (tilt_table, autonomic_testing, exercise_stress_test), ophthalmic tests (optical_coherence_tomography, visual_field_perimetry, fluorescein_angiography), respiratory_function (FVC/MIP/MEP), ice_pack_test, audiometry, speech_language_evaluation, olfactory_test (UPSIT or Sniffin' Sticks), and targeted gene panels via 'genetic_panel:<panel>'.", "name": "order_specialized_test", "parameters": {"properties": {"clinical_context": {"description": "Clinical indication for the specialized test.", "type": "string"}, "test_type": {"description": "Type of specialized test; targeted gene panels are 'genetic_panel:<panel>'. 'emg_ncs': nerve conduction + needle EMG. 'emg_single_fiber': jitter and blocking of single muscle fibre pairs. 'repetitive_nerve_stimulation': decrement or increment of the compound muscle action potential on repeated stimulation. 'respiratory_function': FVC, MIP/MEP, NIF. 'neuropsych_battery': comprehensive cognitive testing. 'vep'/'ssep'/'baep': evoked potentials. 'tilt_table': head-up tilt with continuous beat-to-beat blood pressure and heart rate. 'optical_coherence_tomography': retinal nerve fibre and ganglion cell layer thickness. 'fluorescein_angiography': fundus fluorescein angiography — retinal arterial and venous filling, occlusions and vessel-wall leakage. 'audiometry': pure-tone and speech audiometry with tympanometry. 'speech_language_evaluation': speech-language pathology assessment of motor speech, grammar, naming, repetition and comprehension, with the profile of the deficit (a full cognitive battery is 'neuropsych_battery'). 'electrophysiology_study': invasive EP study — HV interval, sinus node recovery, programmed stimulation for inducible arrhythmia, accessory-pathway refractory period. 'sodium_channel_blocker_challenge': ajmaline, flecainide or procainamide under 12-lead ECG with high precordial leads, reporting whether a type 1 Brugada pattern appears. 'genetic_panel:inherited_arrhythmia': long QT, Brugada and CPVT genes; 'genetic_panel:cardiomyopathy': arrhythmogenic, hypertrophic, dilated and laminopathy genes. 'olfactory_test': quantitative smell test (UPSIT or Sniffin' Sticks) scored against age and sex norms.", "enum": ["audiometry", "autonomic_testing", "baep", "electrophysiology_study", "emg_ncs", "emg_single_fiber", "exercise_stress_test", "fluorescein_angiography", "ice_pack_test", "minor_salivary_gland_biopsy", "muscle_biopsy", "nerve_biopsy", "neuropsych_battery", "olfactory_test", "optical_coherence_tomography", "polysomnography", "repetitive_nerve_stimulation", "respiratory_function", "skin_biopsy_iencf", "sodium_channel_blocker_challenge", "speech_language_evaluation", "ssep", "tilt_table", "vep", "visual_field_perimetry", "genetic_panel:ALS", "genetic_panel:CAA", "genetic_panel:CADASIL", "genetic_panel:CMT", "genetic_panel:FTD", "genetic_panel:HD", "genetic_panel:HSP", "genetic_panel:MS_genetic_risk", "genetic_panel:PD", "genetic_panel:cardiomyopathy", "genetic_panel:early_onset_AD", "genetic_panel:hemiplegic_migraine", "genetic_panel:hereditary_ataxia", "genetic_panel:hereditary_paraganglioma", "genetic_panel:inherited_arrhythmia", "genetic_panel:mitochondrial", "genetic_panel:porphyria", "genetic_panel:small_fiber_neuropathy", "genetic_panel:wilson"], "type": "string"}}, "required": ["clinical_context", "test_type"], "type": "object"}}, "type": "function"}, {"function": {"description": "Image a region OUTSIDE the brain and skull: pelvis and abdomen, testes, chest, mediastinum, spine, peripheral nerves, leg veins and temporal arteries, by CT, MRI, ultrasound or radiograph. Use this when the question is about an organ the brain imaging tools cannot see — order_ct_scan images the head and neck only. `study` fuses region and modality because a CT and an MRI of the same region are different studies.", "name": "order_body_imaging", "parameters": {"properties": {"clinical_context": {"description": "Clinical indication for the study.", "type": "string"}, "contrast": {"default": false, "description": "Whether IV contrast is needed.", "type": "boolean"}, "study": {"description": "Region and modality. 'pelvis_abdomen_CT'/'_MRI'/'_ultrasound': the abdominal and pelvic organs and vessels. 'testicular_ultrasound': scrotal ultrasound of both testes. 'chest_CT': lung parenchyma, pleura and mediastinum. 'chest_CTA': CT angiography of the pulmonary arteries and the thoracic aorta. 'chest_abdomen_pelvis_CT': chest, abdomen and pelvis in one acquisition. 'mediastinum_CT'/'_MRI': dedicated mediastinal imaging. 'spine_MRI'/'_CT': spinal cord, nerve roots, vertebrae and epidural space. 'peripheral_nerve_MRI'/'_ultrasound': calibre, signal and enhancement of nerve roots, plexus and peripheral nerves. 'lower_extremity_venous_duplex': compression and Doppler ultrasound of the leg veins. 'chest_xray': two-view chest radiograph. 'temporal_artery_ultrasound': wall thickness and lumen of the superficial temporal arteries.", "enum": ["chest_CT", "chest_CTA", "chest_abdomen_pelvis_CT", "chest_xray", "lower_extremity_venous_duplex", "mediastinum_CT", "mediastinum_MRI", "pelvis_abdomen_CT", "pelvis_abdomen_MRI", "pelvis_abdomen_ultrasound", "peripheral_nerve_MRI", "peripheral_nerve_ultrasound", "spine_CT", "spine_MRI", "temporal_artery_ultrasound", "testicular_ultrasound"], "type": "string"}}, "required": ["clinical_context", "study"], "type": "object"}}, "type": "function"}, {"function": {"description": "Culture, stain or PCR a specimen other than CSF: blood, urine, throat swab, ascitic fluid via diagnostic paracentesis, sputum, stool, a wound swab, a tracheal aspirate or a brain aspirate. Use this to identify a pathogen outside the cerebrospinal compartment.", "name": "order_microbiology", "parameters": {"properties": {"before_antimicrobials": {"default": true, "description": "Whether the specimen is being taken before the first antimicrobial dose. Yield of culture, stain and PCR falls sharply once treatment has started, so the report states this either way.", "type": "boolean"}, "clinical_context": {"description": "Clinical indication for the specimen.", "type": "string"}, "specimen": {"description": "What to sample. 'blood_culture': two sets, with susceptibility testing. 'whole_blood_pcr': EDTA whole-blood multiplex PCR for bacterial and viral pathogens. 'throat_swab': pharyngeal swab for culture, antigen testing and PCR. 'urine': urinalysis and culture. 'ascitic_fluid': diagnostic paracentesis with PMN count, protein and culture. 'sputum': Gram stain and culture (acid-fast smear and mycobacterial culture on request). 'stool': C. difficile toxin PCR. 'wound_swab': culture of a wound or ulcer. 'brain_aspirate': Gram stain and aerobic and anaerobic culture of material aspirated from a brain lesion; the aspiration itself is ordered through obtain_tissue_diagnosis. 'tracheal_aspirate': Gram stain and culture of a lower-airway sample aspirated through the endotracheal tube of a ventilated patient.", "enum": ["ascitic_fluid", "blood_culture", "brain_aspirate", "sputum", "stool", "throat_swab", "tracheal_aspirate", "urine", "whole_blood_pcr", "wound_swab"], "type": "string"}, "tests": {"description": "Assays to run on the specimen (e.g. culture, gram_stain, susceptibility, pcr, cell_count, protein).", "items": {"type": "string"}, "type": "array"}}, "required": ["clinical_context", "specimen"], "type": "object"}}, "type": "function"}, {"function": {"description": "Obtain tissue and issue an integrated histopathological diagnosis, with a grade where one applies. Name the molecular assays you want in `molecular_assays`; each is billed separately.", "name": "obtain_tissue_diagnosis", "parameters": {"properties": {"clinical_context": {"description": "Clinical indication, and the lesion's site and appearance.", "type": "string"}, "molecular_assays": {"description": "Assays to run on the specimen. 'IDH1_IHC': IDH1 R132H immunohistochemistry. 'ATRX_IHC': ATRX nuclear expression. 'IDH1_IDH2_sequencing': IDH1 and IDH2 hotspot sequencing. '1p_19q_codeletion': whole-arm 1p/19q codeletion. 'CDKN2A_B_deletion': homozygous CDKN2A/B deletion. 'TERT_promoter': TERT promoter mutation. 'EGFR_amplification': EGFR gene amplification. 'chr7_gain_chr10_loss': combined gain of chromosome 7 and loss of chromosome 10. 'H3K27_status': H3 K27M mutation and H3K27me3 loss. 'MGMT_methylation': MGMT promoter methylation by PCR, pyrosequencing or array (not immunohistochemistry). 'BRAF_V600': BRAF V600E mutation. 'CD20_IHC': B-cell lineage. 'EBER_ISH': Epstein-Barr virus-encoded RNA. 'SOX10_IHC' and 'Melan_A_HMB45_IHC': melanocytic markers. 'chromogranin_A_synaptophysin_IHC': neuroendocrine markers. 'PAX8_IHC', 'TTF1_IHC', 'thyroglobulin_IHC': epithelial lineage markers (renal or Mullerian, lung, thyroid). 'H3G34_status': H3 G34 mutation. 'DNA_methylation_profiling': genome-wide DNA methylation classification.", "items": {"enum": ["1p_19q_codeletion", "ATRX_IHC", "BRAF_V600", "CD20_IHC", "CDKN2A_B_deletion", "DNA_methylation_profiling", "EBER_ISH", "EGFR_amplification", "H3G34_status", "H3K27_status", "IDH1_IDH2_sequencing", "IDH1_IHC", "MGMT_methylation", "Melan_A_HMB45_IHC", "PAX8_IHC", "SOX10_IHC", "TERT_promoter", "TTF1_IHC", "chr7_gain_chr10_loss", "chromogranin_A_synaptophysin_IHC", "thyroglobulin_IHC"], "type": "string"}, "type": "array"}, "procedure": {"description": "How tissue is obtained. 'resection': surgical resection, which is also therapeutic. 'stereotactic_biopsy': needle biopsy with serial samples along a stereotactic trajectory. 'lymph_node_biopsy': endobronchial needle aspiration or surgical nodal sampling. 'temporal_artery_biopsy': a segment of the superficial temporal artery. 'open_biopsy': open surgical biopsy through a laminectomy or craniotomy, without resection.", "enum": ["lymph_node_biopsy", "open_biopsy", "resection", "stereotactic_biopsy", "temporal_artery_biopsy"], "type": "string"}, "site": {"description": "Anatomical target of the procedure.", "type": "string"}}, "required": ["clinical_context", "procedure"], "type": "object"}}, "type": "function"}, {"function": {"description": "Perform a structured bedside assessment and receive the findings and scores: a cognitive screen, an ICHD-3 headache history, timed gait and balance testing, examination for positive functional neurological signs, a performance status, orthostatic blood pressure by active standing or an acute levodopa challenge. These are clinical acts, not instrumental tests.", "name": "perform_clinical_assessment", "parameters": {"properties": {"assessment_type": {"description": "'cognitive_screen': MoCA / MMSE at the bedside, with informant history (a full battery is order_specialized_test{neuropsych_battery}). 'structured_headache_history_ichd3': the headache history and its accompanying neurological symptoms, taken against ICHD-3 criteria — onset, evolution, duration, red flags. 'gait_and_balance_timed': Timed Up and Go and timed walk test. 'functional_neuro_signs': Hoover's sign, entrainment and the other positive functional neurological signs. 'performance_status': Karnofsky and ECOG scored at the visit. 'orthostatic_blood_pressure': blood pressure and heart rate supine and at 1 and 3 minutes of active standing. 'levodopa_challenge': MDS-UPDRS part III in the OFF state and again at peak effect of a supra-threshold levodopa dose, with the percent improvement; one assessment that reports both states.", "enum": ["cognitive_screen", "functional_neuro_signs", "gait_and_balance_timed", "levodopa_challenge", "orthostatic_blood_pressure", "performance_status", "structured_headache_history_ichd3"], "type": "string"}, "clinical_context": {"description": "What the assessment is meant to establish or exclude.", "type": "string"}, "timing": {"default": "baseline", "description": "When the assessment is made relative to an intervention whose effect it measures. 'baseline' (default): before it. 'post_intervention': the same assessment repeated after it, to be compared with the baseline.", "enum": ["baseline", "post_intervention"], "type": "string"}}, "required": ["clinical_context", "assessment_type"], "type": "object"}}, "type": "function"}]
+</catalogue>
+
+The 100 orders and their translations:
+<items>
+[
+{
+"n": 1,
+"order": {
+"test": "MRI Spine with and without Gadolinium",
+"details": "High-resolution T1, T2, STIR, and post-contrast T1 weighted sequences to evaluate for spinal cord demyelination, compression, or transverse myelitis."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_body_imaging",
+"arguments": {
+"study": "spine_MRI",
+"contrast": true
+}
+}
+},
+{
+"n": 2,
+"order": {
+"test": "MRI Cervical Spine with and without contrast",
+"details": "Thin-cut sequences of the cervical spine to evaluate for demyelinating lesions in the spinal cord."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_body_imaging",
+"arguments": {
+"study": "spine_MRI",
+"contrast": true
+}
+}
+},
+{
+"n": 3,
+"order": {
+"test": "Telemetry monitoring",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_cardiac_monitoring",
+"arguments": {
+"monitor_type": "telemetry"
+}
+}
+},
+{
+"n": 4,
+"order": {
+"test": "MRI Spine",
+"details": "Protocol: ms, with contrast. Thin cuts from foramen magnum to sacrum. Look for demyelinating lesions in spinal cord (thoracic and cervical segments)."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_body_imaging",
+"arguments": {
+"study": "spine_MRI",
+"contrast": true
+}
+}
+},
+{
+"n": 5,
+"order": {
+"test": "Echocardiogram",
+"details": "Transthoracic echocardiogram to evaluate for structural heart disease, specifically hypertrophic cardiomyopathy, given exertional syncope and family history of sudden cardiac death."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_echocardiogram",
+"arguments": {
+"echo_type": "TTE"
+}
+}
+},
+{
+"n": 6,
+"order": {
+"test": "MRI Cervical Spine with and without contrast",
+"details": "High-resolution sequences (T1, T2, STIR) to evaluate for demyelinating lesions in the cervical and thoracic spinal cord. Look for intramedullary hyperintense lesions, expansion, or enhancement consistent with myelitis or MS plaques."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_body_imaging",
+"arguments": {
+"study": "spine_MRI",
+"contrast": true
+}
+}
+},
+{
+"n": 7,
+"order": {
+"test": "Exercise stress test",
+"details": "Exercise stress test to evaluate for exercise-induced arrhythmias, syncope, or seizure-like events given the history of collapse during intense physical activity and family history of sudden cardiac death."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_specialized_test",
+"arguments": {
+"test_type": "exercise_stress_test"
+}
+}
+},
+{
+"n": 8,
+"order": {
+"test": "Brain MRI with and without contrast",
+"details": "High-resolution T1, T2, FLAIR, DWI sequences; gadolinium-enhanced imaging to evaluate for mass lesion, hemorrhage, infarction, or demyelinating disease."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_brain_mri",
+"arguments": {
+"contrast": true
+}
+}
+},
+{
+"n": 9,
+"order": {
+"test": "MRI Brain",
+"details": "with and without contrast"
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_brain_mri",
+"arguments": {
+"contrast": true
+}
+}
+},
+{
+"n": 10,
+"order": {
+"test": "Cardiac MRI",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_advanced_imaging",
+"arguments": {
+"modality": "cardiac_MRI"
+}
+}
+},
+{
+"n": 11,
+"order": {
+"test": "MRI Brain and Spine with and without contrast",
+"details": "Protocol to include diffusion-weighted imaging (DWI) and susceptibility-weighted imaging (SWI) to evaluate for demyelination, infarction, hemorrhage, or mass lesion. Focus on brainstem, cerebellum, and entire spinal cord."
+},
+"translation": {
+"kind": "multiple",
+"message": "This order covers two separate studies — a brain MRI and a spine MRI — which are ordered through different catalogue calls. Please order one test at a time."
+}
+},
+{
+"n": 12,
+"order": {
+"test": "Vitamin D Level",
+"details": "Serum 25-hydroxyvitamin D level"
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "interpret_labs",
+"arguments": {
+"panels": [
+"vitamin_D"
+]
+}
+}
+},
+{
+"n": 13,
+"order": {
+"test": "MRI Brain",
+"details": "MS protocol, with gadolinium contrast"
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_brain_mri",
+"arguments": {
+"contrast": true,
+"protocol": "ms"
+}
+}
+},
+{
+"n": 14,
+"order": {
+"test": "12-lead ECG",
+"details": "Standard 12-lead ECG to evaluate for arrhythmias, conduction abnormalities, or signs of cardiomyopathy given family history of sudden cardiac death and exercise-induced syncope/seizures."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_ecg",
+"arguments": {}
+}
+},
+{
+"n": 15,
+"order": {
+"test": "MRI Brain with and without contrast",
+"details": "Thin-cut sequences of the brain to evaluate for demyelinating lesions."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_brain_mri",
+"arguments": {
+"contrast": true,
+"protocol": "ms"
+}
+}
+},
+{
+"n": 16,
+"order": {
+"test": "Ambulatory Holter monitor (48-hour)",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_cardiac_monitoring",
+"arguments": {
+"monitor_type": "holter_48h"
+}
+}
+},
+{
+"n": 17,
+"order": {
+"test": "MRI Brain and Cervical Spine with and without contrast",
+"details": "Protocol: T1, T2, FLAIR, DWI, STIR sequences. Contrast administration to evaluate for enhancing lesions, demyelination, or compression. Include full cervical spine evaluation from skull base to upper thoracic cord."
+},
+"translation": {
+"kind": "multiple",
+"message": "This order contains two separate studies — a brain MRI with contrast and a cervical spine MRI with contrast. Please order them one at a time."
+}
+},
+{
+"n": 18,
+"order": {
+"test": "Electrolytes, renal function panel (BMP)",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "interpret_labs",
+"arguments": {
+"panels": [
+"BMP"
+]
+}
+}
+},
+{
+"n": 19,
+"order": {
+"test": "MRI Orbits",
+"details": "Dedicated protocol for optic nerves and orbits with contrast"
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_brain_mri",
+"arguments": {
+"contrast": true,
+"protocol": "orbits"
+}
+}
+},
+{
+"n": 20,
+"order": {
+"test": "Holter monitor",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_cardiac_monitoring",
+"arguments": {}
+}
+},
+{
+"n": 21,
+"order": {
+"test": "MRI brain with and without contrast using a protocol optimized for detecting demyelinating lesions (thin cuts through posterior fossa, including cerebellum and brainstem)",
+"details": "To evaluate for demyelinating disease such as multiple sclerosis given recurrent vertigo, fatigue, paresthesias, and non-specific white matter lesions on MRI."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_brain_mri",
+"arguments": {
+"contrast": true,
+"protocol": "ms"
+}
+}
+},
+{
+"n": 22,
+"order": {
+"test": "MRI Brain and Cervical Spine with and without contrast",
+"details": "Due to allergy to iodinated CT contrast, please use gadolinium-based contrast agent. Include sequences for demyelinating lesions (T2/FLAIR, T1 pre/post contrast)."
+},
+"translation": {
+"kind": "multiple",
+"message": "This order requires two separate catalogue calls — a brain MRI and a cervical spine MRI. Please order one test at a time."
+}
+},
+{
+"n": 23,
+"order": {
+"test": "MRI Brain",
+"details": "Protocol: ms, with contrast. Thin cuts. Look for demyelinating lesions (periventricular, juxtacortical, infratentorial)."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_brain_mri",
+"arguments": {
+"contrast": true,
+"protocol": "ms"
+}
+}
+},
+{
+"n": 24,
+"order": {
+"test": "Lumbar puncture with analysis of CSF for cell count, protein, glucose, oligoclonal bands, and IgG index",
+"details": "Standard protocol for demyelinating disease evaluation"
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_csf",
+"arguments": {
+"source": "lumbar_puncture",
+"special_tests": [
+"oligoclonal_bands",
+"IgG_index"
+]
+}
+}
+},
+{
+"n": 25,
+"order": {
+"test": "MRI Brain and Spine with and without contrast",
+"details": "Include thin-cut T1, T2, FLAIR sequences; post-contrast T1 fat-sat; cover entire brain and spinal cord from foramen magnum to sacrum. Look for demyelinating lesions (periventricular, juxtacortical, infratentorial, spinal cord)."
+},
+"translation": {
+"kind": "multiple",
+"message": "This order requires two separate catalogue calls — a brain MRI (protocol 'ms', with contrast) and a spine MRI with contrast — so please order one test at a time."
+}
+},
+{
+"n": 26,
+"order": {
+"test": "Electrolytes and cardiac biomarkers (including troponin, BNP)",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "interpret_labs",
+"arguments": {
+"panels": [
+"BMP",
+"troponin",
+"BNP"
+]
+}
+}
+},
+{
+"n": 27,
+"order": {
+"test": "MRI Cervical and Thoracic Spine with and without contrast",
+"details": "Protocol: Sagittal and axial T2-weighted images, STIR sequences. Look for cord expansion, T2 hyperintensity (demyelination), or contrast enhancement in the cervical and thoracic spinal cord."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_body_imaging",
+"arguments": {
+"study": "spine_MRI",
+"contrast": true
+}
+}
+},
+{
+"n": 28,
+"order": {
+"test": "MRI Brain with and without contrast",
+"details": "Include diffusion-weighted imaging (DWI) and FLAIR sequences to evaluate for demyelinating lesions, tumors, or acute infarction."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_brain_mri",
+"arguments": {
+"contrast": true
+}
+}
+},
+{
+"n": 29,
+"order": {
+"test": "Electrolytes panel",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "interpret_labs",
+"arguments": {
+"panels": [
+"BMP"
+]
+}
+}
+},
+{
+"n": 30,
+"order": {
+"test": "MRI Brain with and without contrast",
+"details": "Including orbits, internal auditory canals, and cervical spine if indicated; look for demyelinating lesions, infarction, or mass effect"
+},
+"translation": {
+"kind": "multiple",
+"message": "This order contains more than one catalogue study: a brain MRI with and without contrast, and a dedicated orbit MRI (the cervical spine 'if indicated' is conditional and not ordered). Please order one test at a time."
+}
+},
+{
+"n": 31,
+"order": {
+"test": "Holter monitor (24-hour)",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_cardiac_monitoring",
+"arguments": {
+"monitor_type": "holter_24h"
+}
+}
+},
+{
+"n": 32,
+"order": {
+"test": "TSH and free T4",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "interpret_labs",
+"arguments": {
+"panels": [
+"TSH",
+"free_T4"
+]
+}
+}
+},
+{
+"n": 33,
+"order": {
+"test": "MRI Brain with and without contrast",
+"details": "High-resolution T1, T2, FLAIR, STIR sequences; post-contrast T1 with gadolinium to assess for active demyelinating lesions in the optic nerve (orbital/canalicular) and brain parenchyma."
+},
+"translation": {
+"kind": "multiple",
+"message": "This order spans two distinct MRI studies in the catalogue (brain parenchyma demyelination protocol and dedicated orbital/optic-nerve imaging), so it needs more than one catalogue call. Please order one test at a time."
+}
+},
+{
+"n": 34,
+"order": {
+"test": "Thyroid function panel (TSH, Free T4)",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "interpret_labs",
+"arguments": {
+"panels": [
+"TSH",
+"free_T4"
+]
+}
+}
+},
+{
+"n": 35,
+"order": {
+"test": "MRI Spine with and without contrast",
+"details": "High-resolution T2 and STIR sequences; gadolinium-enhanced images to evaluate for demyelinating lesions, cord swelling, or enhancement."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_body_imaging",
+"arguments": {
+"study": "spine_MRI",
+"contrast": true
+}
+}
+},
+{
+"n": 36,
+"order": {
+"test": "Serum Aquaporin-4 and MOG Antibodies",
+"details": "Specimen: 5 mL of serum. Include testing for aquaporin-4 (AQP4) antibodies and myelin oligodendrocyte glycoprotein (MOG) antibodies."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "interpret_labs",
+"arguments": {
+"panels": [
+"AQP4_IgG",
+"MOG_IgG"
+]
+}
+}
+},
+{
+"n": 37,
+"order": {
+"test": "MRI Brain and Spine with and without contrast",
+"details": "High-resolution T1, T2, FLAIR, DWI sequences; gadolinium-enhanced imaging to evaluate for demyelinating lesions in brain and spinal cord"
+},
+"translation": {
+"kind": "multiple",
+"message": "This order covers two separate studies — a brain MRI and a spine MRI — which are placed as two different catalogue calls. Please order them one at a time (brain MRI first, then spine MRI)."
+}
+},
+{
+"n": 38,
+"order": {
+"test": "MRI Brain Demyelination Protocol with contrast",
+"details": "High-resolution T1, T2, FLAIR, STIR sequences; post-contrast T1 with gadolinium to assess for active demyelinating lesions in the brain parenchyma."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_brain_mri",
+"arguments": {
+"contrast": true,
+"protocol": "ms"
+}
+}
+},
+{
+"n": 39,
+"order": {
+"test": "Transthoracic Echocardiogram",
+"details": "Comprehensive evaluation of cardiac structure, function, and valves. Specifically looking for hypertrophic cardiomyopathy, anomalous coronary arteries, dilated cardiomyopathy, or any other structural abnormalities that could predispose to ventricular arrhythmias."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_echocardiogram",
+"arguments": {
+"echo_type": "TTE"
+}
+}
+},
+{
+"n": 40,
+"order": {
+"test": "MRI Cervical Spine with and without contrast",
+"details": "Due to allergy to iodinated CT contrast, please use gadolinium-based contrast agent. Include sequences for demyelinating lesions (T2/FLAIR, T1 pre/post contrast)."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_body_imaging",
+"arguments": {
+"study": "spine_MRI",
+"contrast": true
+}
+}
+},
+{
+"n": 41,
+"order": {
+"test": "Aquaporin-4 and MOG Antibody Testing",
+"details": "Serum and CSF aquaporin-4 antibodies and myelin oligodendrocyte glycoprotein (MOG) antibodies"
+},
+"translation": {
+"kind": "multiple",
+"message": "This order spans two catalogue calls — serum AQP4-IgG and MOG-IgG via the lab interpreter, and CSF AQP4 and MOG antibodies via CSF analysis. Please order one test at a time."
+}
+},
+{
+"n": 42,
+"order": {
+"test": "MRI Brain with and without contrast",
+"details": "Including orbits and internal auditory canals; look for demyelinating lesions, infarction, or mass effect"
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_brain_mri",
+"arguments": {
+"contrast": true
+}
+}
+},
+{
+"n": 43,
+"order": {
+"test": "Echocardiogram",
+"details": "Transthoracic echocardiogram to evaluate for structural heart disease, including hypertrophic cardiomyopathy, valvular abnormalities, and ventricular function."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_echocardiogram",
+"arguments": {
+"echo_type": "TTE"
+}
+}
+},
+{
+"n": 44,
+"order": {
+"test": "MRI Spine with and without contrast",
+"details": "Standard protocol for multiple sclerosis evaluation"
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_body_imaging",
+"arguments": {
+"study": "spine_MRI",
+"contrast": true
+}
+}
+},
+{
+"n": 45,
+"order": {
+"test": "MRI Brain with and without contrast",
+"details": "High-resolution imaging including sequences for demyelinating lesions, optic nerve evaluation, and spinal cord assessment if possible or separate MRI spine"
+},
+"translation": {
+"kind": "multiple",
+"message": "This order requires several separate catalogue studies — a brain MRI with the demyelinating (ms) protocol with contrast, a dedicated orbit protocol MRI for the optic nerves, and a spine MRI for spinal cord assessment — and they cannot be combined into one call. Please order them one at a time."
+}
+},
+{
+"n": 46,
+"order": {
+"test": "MRI Spine with contrast",
+"details": "Protocol: T1, T2, STIR sequences. Focus on cervical and thoracic spinal cord for signal abnormalities and enhancement."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_body_imaging",
+"arguments": {
+"study": "spine_MRI",
+"contrast": true
+}
+}
+},
+{
+"n": 47,
+"order": {
+"test": "Brain MRI with and without contrast",
+"details": "High-resolution imaging to evaluate for intracranial mass lesion, leptomeningeal enhancement, or brainstem pathology given progressive headache, nausea/vomiting, and Lhermitte sign."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_brain_mri",
+"arguments": {
+"contrast": true
+}
+}
+},
+{
+"n": 48,
+"order": {
+"test": "MRI Brain with and without contrast",
+"details": "High-resolution T1, T2, FLAIR, and DWI sequences; gadolinium-enhanced images to evaluate for demyelinating lesions and active inflammation."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_brain_mri",
+"arguments": {
+"contrast": true,
+"protocol": "ms"
+}
+}
+},
+{
+"n": 49,
+"order": {
+"test": "Echocardiogram",
+"details": "Transthoracic echocardiogram with Doppler assessment of aortic valve morphology, gradients, and hemodynamics"
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_echocardiogram",
+"arguments": {
+"echo_type": "TTE"
+}
+}
+},
+{
+"n": 50,
+"order": {
+"test": "Cardiac MRI with Late Gadolinium Enhancement",
+"details": "Evaluation of the heart's electrical conduction system and myocardial tissue, specifically looking for arrhythmogenic substrate such as fibrosis or scarring that could predispose to ventricular tachycardia."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_advanced_imaging",
+"arguments": {
+"modality": "cardiac_MRI"
+}
+}
+},
+{
+"n": 51,
+"order": {
+"test": "MRI cervical spine with and without contrast",
+"details": "Standard neuroimaging protocol to evaluate for demyelinating lesions, spinal cord compression, or structural abnormalities. Include sagittal T2 of cervical spine and axial T2/FLAIR of brain."
+},
+"translation": {
+"kind": "multiple",
+"message": "This order contains two separate imaging studies — an MRI of the cervical spine (with and without contrast) and an MRI of the brain (axial T2/FLAIR). Please order one test at a time."
+}
+},
+{
+"n": 52,
+"order": {
+"test": "Electrocardiogram",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_ecg",
+"arguments": {}
+}
+},
+{
+"n": 53,
+"order": {
+"test": "Lumbar Puncture",
+"details": "CSF analysis for cell count, protein, glucose, oligoclonal bands, and IgG index"
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_csf",
+"arguments": {
+"special_tests": [
+"oligoclonal_bands",
+"IgG_index"
+]
+}
+}
+},
+{
+"n": 54,
+"order": {
+"test": "MRI Brain and Orbits with and without contrast",
+"details": "Include thin-cut sequences of the brain, orbits, and cervical spine to evaluate for demyelinating lesions."
+},
+"translation": {
+"kind": "multiple",
+"message": "This order spans several catalogue studies — a brain MRI with demyelinating (MS) protocol, a dedicated orbit MRI protocol, and a cervical spine MRI — so please place them as separate orders, one test at a time."
+}
+},
+{
+"n": 55,
+"order": {
+"test": "Chest X-ray",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_body_imaging",
+"arguments": {
+"study": "chest_xray"
+}
+}
+},
+{
+"n": 56,
+"order": {
+"test": "MRI brain with contrast",
+"details": "Standard neuroimaging protocol to evaluate for demyelinating lesions, spinal cord compression, or structural abnormalities. Include sagittal T2 of cervical spine and axial T2/FLAIR of brain."
+},
+"translation": {
+"kind": "multiple",
+"message": "This order covers two separate studies in our catalogue — a brain MRI with contrast (demyelinating protocol) and a cervical spine MRI — so please place them as two separate orders, one at a time."
+}
+},
+{
+"n": 57,
+"order": {
+"test": "MRI brain with contrast (demyelinating protocol) and cervical spine MRI with sagittal T2",
+"details": "Standard neuroimaging protocol to evaluate for demyelinating lesions, spinal cord compression, or structural abnormalities. Include sagittal T2 of cervical spine and axial T2/FLAIR of brain."
+},
+"translation": {
+"kind": "multiple",
+"message": "This order contains two separate studies — a brain MRI with contrast (demyelinating/ms protocol) and a cervical spine MRI with sagittal T2 — which require two different catalogue calls. Please order one test at a time."
+}
+},
+{
+"n": 58,
+"order": {
+"test": "MRI Cervical Spine with and without contrast",
+"details": "Protocol: T1, T2, FLAIR, DWI, STIR sequences. Contrast administration to evaluate for enhancing lesions, demyelination, or compression. Include full cervical spine evaluation from skull base to upper thoracic cord."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_body_imaging",
+"arguments": {
+"study": "spine_MRI",
+"contrast": true
+}
+}
+},
+{
+"n": 59,
+"order": {
+"test": "MRI Brain with DWI and SWI",
+"details": "Diffusion-weighted imaging (DWI) and susceptibility-weighted imaging (SWI) sequences to evaluate for demyelination, infarction, hemorrhage, or mass lesion. Focus on brainstem, cerebellum, and entire spinal cord."
+},
+"translation": {
+"kind": "multiple",
+"message": "This order covers two separate studies: a brain MRI (with DWI and SWI sequences) and an MRI of the entire spinal cord, which are different catalogue calls. Please order one test at a time."
+}
+},
+{
+"n": 60,
+"order": {
+"test": "Exercise Stress Test",
+"details": "Treadmill or bicycle ergometer test to evaluate for exercise-induced arrhythmias, syncope, or ischemia; monitor ECG continuously during exercise and recovery."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_specialized_test",
+"arguments": {
+"test_type": "exercise_stress_test"
+}
+}
+},
+{
+"n": 61,
+"order": {
+"test": "Complete blood count (CBC) with differential and platelets",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "interpret_labs",
+"arguments": {
+"panels": [
+"CBC"
+]
+}
+}
+},
+{
+"n": 62,
+"order": {
+"test": "12-lead electrocardiogram (ECG)",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_ecg",
+"arguments": {}
+}
+},
+{
+"n": 63,
+"order": {
+"test": "MRI Spine with and without contrast",
+"details": "High-resolution T1, T2, STIR sequences; gadolinium-enhanced imaging to evaluate for spinal cord demyelinating lesions"
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_body_imaging",
+"arguments": {
+"study": "spine_MRI",
+"contrast": true
+}
+}
+},
+{
+"n": 64,
+"order": {
+"test": "Troponin I",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "interpret_labs",
+"arguments": {
+"panels": [
+"troponin"
+]
+}
+}
+},
+{
+"n": 65,
+"order": {
+"test": "Vitamin B12 Panel",
+"details": "Serum vitamin B12, methylmalonic acid (MMA), and homocysteine levels"
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "interpret_labs",
+"arguments": {
+"panels": [
+"vitamin_B12",
+"MMA",
+"homocysteine"
+]
+}
+}
+},
+{
+"n": 66,
+"order": {
+"test": "Cardiac MRI",
+"details": "Cardiac MRI to characterize the right ventricular wall motion abnormality and rule out arrhythmogenic right ventricular cardiomyopathy (ARVC)."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_advanced_imaging",
+"arguments": {
+"modality": "cardiac_MRI"
+}
+}
+},
+{
+"n": 67,
+"order": {
+"test": "MRI Cervical Spine with and without contrast",
+"details": "Include diffusion-weighted imaging, STIR sequences, and post-contrast T1-weighted images to evaluate for demyelinating lesions, spinal cord compression, or other structural pathology."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_body_imaging",
+"arguments": {
+"study": "spine_MRI",
+"contrast": true
+}
+}
+},
+{
+"n": 68,
+"order": {
+"test": "Exercise Stress Test with Continuous Telemetry",
+"details": "Supervised treadmill or bicycle ergometer test to elicit symptoms and monitor ECG rhythm, blood pressure, and oxygen saturation during graded increases in workload. Specifically looking for ST-segment changes, arrhythmias (such as ventricular ectopy, runs of VT, or AV block), or hypotensive responses that could explain the syncopal episodes triggered by exertion."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_specialized_test",
+"arguments": {
+"test_type": "exercise_stress_test"
+}
+}
+},
+{
+"n": 69,
+"order": {
+"test": "MRI Brain with and without contrast",
+"details": "High-resolution sequences (T1, T2, FLAIR, DWI) to evaluate for demyelinating lesions in brainstem (specifically right MLF), spinal cord, and optic nerves. Look for enhancing or non-enhancing plaques consistent with multiple sclerosis."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_brain_mri",
+"arguments": {
+"contrast": true,
+"protocol": "ms"
+}
+}
+},
+{
+"n": 70,
+"order": {
+"test": "MRI Brain with and without contrast",
+"details": "Include MRI Cervical and Thoracic Spine with and without contrast to evaluate for demyelinating lesions"
+},
+"translation": {
+"kind": "multiple",
+"message": "This order requires two separate studies — a brain MRI with contrast and an MRI of the cervical and thoracic spine with contrast. Please order one test at a time."
+}
+},
+{
+"n": 71,
+"order": {
+"test": "MRI Brain and Spine with and without Gadolinium",
+"details": "High-resolution T1, T2, FLAIR, and post-contrast T1 weighted sequences to evaluate for demyelinating plaques, specifically looking for periventricular, juxtacortical, infratentorial, and spinal cord lesions."
+},
+"translation": {
+"kind": "multiple",
+"message": "This order covers two separate studies — a brain MRI and a spine MRI, both with gadolinium. Please order them one at a time."
+}
+},
+{
+"n": 72,
+"order": {
+"test": "MRI Brain and Spine with and without contrast",
+"details": "Due to patient allergy to iodinated CT contrast, MRI is preferred. Look for demyelinating lesions (e.g., MS plaques), optic nerve enhancement, spinal cord signal changes, or other pathology."
+},
+"translation": {
+"kind": "multiple",
+"message": "This order requires two separate catalogue calls — a brain MRI and a spine MRI. Please order one test at a time."
+}
+},
+{
+"n": 73,
+"order": {
+"test": "Event monitor or loop recorder",
+"details": ""
+},
+"translation": {
+"kind": "vague",
+"message": "Please specify which monitoring study you want: an external event monitor or an implantable loop recorder?"
+}
+},
+{
+"n": 74,
+"order": {
+"test": "MRI Brain with and without gadolinium",
+"details": "Due to patient allergy to iodinated CT contrast, MRI is preferred. Look for demyelinating lesions (e.g., MS plaques), optic nerve enhancement, or other pathology."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_brain_mri",
+"arguments": {
+"contrast": true,
+"protocol": "ms"
+}
+}
+},
+{
+"n": 75,
+"order": {
+"test": "ECG",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_ecg",
+"arguments": {}
+}
+},
+{
+"n": 76,
+"order": {
+"test": "MRI Brain and Spine with and without contrast",
+"details": "Protocol: T1, T2, FLAIR, DWI sequences. Contrast: Gadolinium. Focus on optic nerves, periventricular white matter, cervical and thoracic spinal cord."
+},
+"translation": {
+"kind": "multiple",
+"message": "This order covers two separate studies — a brain MRI and a spine MRI — which are placed through different catalogue entries. Please order them one at a time, starting with either the brain MRI or the spine MRI."
+}
+},
+{
+"n": 77,
+"order": {
+"test": "MRI Brain with and without contrast, including diffusion-weighted imaging (DWI) and magnetic resonance angiography (MRA) of the head and neck",
+"details": "Protocol to evaluate for acute ischemic stroke, demyelinating lesions (e.g., multiple sclerosis), brainstem pathology, or vascular malformations. Specifically assess left abducens nerve (CN VI) and facial nerve (CN VII) pathways."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_brain_mri",
+"arguments": {
+"contrast": true,
+"protocol": "stroke"
+}
+}
+},
+{
+"n": 78,
+"order": {
+"test": "Electrolytes panel (including magnesium, potassium, calcium)",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "interpret_labs",
+"arguments": {
+"panels": [
+"BMP",
+"magnesium"
+]
+}
+}
+},
+{
+"n": 79,
+"order": {
+"test": "MRI Brain",
+"details": "Protocol to include diffusion-weighted imaging (DWI) and susceptibility-weighted imaging (SWI) to evaluate for demyelination, infarction, hemorrhage, or mass lesion. Focus on brainstem, cerebellum, and entire spinal cord."
+},
+"translation": {
+"kind": "multiple",
+"message": "This order covers more than one study: an MRI of the brain (with DWI/SWI sequences) and imaging of the entire spinal cord, which is a separate MRI study. Please order one test at a time, starting with the brain MRI."
+}
+},
+{
+"n": 80,
+"order": {
+"test": "Echocardiogram",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_echocardiogram",
+"arguments": {}
+}
+},
+{
+"n": 81,
+"order": {
+"test": "Lumbar Puncture",
+"details": "Lumbar puncture for opening pressure, cell count with differential, protein, glucose, and oligoclonal bands. Send CSF for autoimmune encephalitis panel (NMDA, LGI1, CASPR2) and aquaporin-4 and MOG antibody testing if available."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_csf",
+"arguments": {
+"source": "lumbar_puncture",
+"special_tests": [
+"oligoclonal_bands",
+"NMDAR_antibodies",
+"LGI1_antibodies",
+"CASPR2_antibodies",
+"MOG_antibodies"
+]
+}
+}
+},
+{
+"n": 82,
+"order": {
+"test": "12-lead ECG",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_ecg",
+"arguments": {}
+}
+},
+{
+"n": 83,
+"order": {
+"test": "MRI Brain and Orbits with and without contrast, including fat-suppressed sequences (STIR or T2)",
+"details": "Protocol: T1 pre- and post-gadolinium, T2, FLAIR, DWI/ADC. Focus on optic nerves for enhancement, edema, or demyelination. Evaluate brain parenchyma and orbits for lesions consistent with demyelinating disease."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_brain_mri",
+"arguments": {
+"contrast": true,
+"protocol": "orbits"
+}
+}
+},
+{
+"n": 84,
+"order": {
+"test": "Lumbar Puncture with CSF analysis",
+"details": "Specimen: 20 mL of CSF collected via lumbar puncture at L3-L4 interspace. Include analysis for cell count with differential, protein, glucose, lactate, oligoclonal bands, and IgG index."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_csf",
+"arguments": {
+"source": "lumbar_puncture",
+"special_tests": [
+"oligoclonal_bands",
+"IgG_index"
+]
+}
+}
+},
+{
+"n": 85,
+"order": {
+"test": "Iron studies (ferritin, iron, TIBC, transferrin saturation)",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "interpret_labs",
+"arguments": {
+"panels": [
+"iron_studies"
+]
+}
+}
+},
+{
+"n": 86,
+"order": {
+"test": "Echocardiogram",
+"details": "Transthoracic echocardiogram with Doppler to assess right ventricular size and function, estimate pulmonary artery systolic pressure, evaluate for valvular pathology (pulmonary stenosis), and rule out intracardiac shunts."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_echocardiogram",
+"arguments": {
+"echo_type": "TTE"
+}
+}
+},
+{
+"n": 87,
+"order": {
+"test": "Cardiac genetic testing",
+"details": "Genetic testing for hypertrophic cardiomyopathy (MYH7, MYBPC3, and other sarcomeric gene panel) given family history of sudden cardiac death."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_specialized_test",
+"arguments": {
+"test_type": "genetic_panel:cardiomyopathy"
+}
+}
+},
+{
+"n": 88,
+"order": {
+"test": "Cardiac monitoring (telemetry)",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_cardiac_monitoring",
+"arguments": {
+"monitor_type": "telemetry"
+}
+}
+},
+{
+"n": 89,
+"order": {
+"test": "MRI Cervical Spine",
+"details": "MS protocol, with gadolinium contrast"
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_body_imaging",
+"arguments": {
+"study": "spine_MRI",
+"contrast": true
+}
+}
+},
+{
+"n": 90,
+"order": {
+"test": "Electrocardiogram (ECG)",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_ecg",
+"arguments": {}
+}
+},
+{
+"n": 91,
+"order": {
+"test": "MRI Brain with and without contrast",
+"details": "Including orbits and internal auditory canals, thin cuts through brainstem and cerebellum"
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_brain_mri",
+"arguments": {
+"contrast": true
+}
+}
+},
+{
+"n": 92,
+"order": {
+"test": "MRI Brain and Cervical Spine with and without contrast",
+"details": "High-resolution T1, T2, FLAIR, STIR sequences; post-contrast T1 with gadolinium to assess for active demyelinating lesions in the optic nerve (orbital/canalicular) and spinal cord."
+},
+"translation": {
+"kind": "multiple",
+"message": "This order requires two separate catalogue calls — a brain MRI (analyze_brain_mri) and a cervical spine MRI (order_body_imaging). Please order one test at a time."
+}
+},
+{
+"n": 93,
+"order": {
+"test": "MRI Brain with and without contrast",
+"details": "Protocol to include diffusion-weighted imaging (DWI) and susceptibility-weighted imaging (SWI) to evaluate for demyelination, infarction, hemorrhage, or mass lesion. Focus on brainstem, cerebellum, and entire spinal cord."
+},
+"translation": {
+"kind": "multiple",
+"message": "This order covers two separate studies in our catalogue: a brain MRI (with and without contrast, DWI/SWI sequences) and an MRI of the entire spinal cord, which is a distinct acquisition. Please order them one at a time — the brain MRI first, then the spine MRI."
+}
+},
+{
+"n": 94,
+"order": {
+"test": "Aquaporin-4 Antibody Test",
+"details": "Serum aquaporin-4 IgG and myelin oligodendrocyte glycoprotein (MOG) antibodies"
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "interpret_labs",
+"arguments": {
+"panels": [
+"AQP4_IgG",
+"AQP4_IgG_cell_based",
+"MOG_IgG",
+"MOG_IgG_cell_based"
+]
+}
+}
+},
+{
+"n": 95,
+"order": {
+"test": "Electrolytes and Magnesium panel",
+"details": ""
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "interpret_labs",
+"arguments": {
+"panels": [
+"BMP",
+"magnesium"
+]
+}
+}
+},
+{
+"n": 96,
+"order": {
+"test": "MRI Spine",
+"details": "MRI of the entire spinal cord with and without contrast to evaluate for myelitis, demyelination, infarction, or compressive lesions."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_body_imaging",
+"arguments": {
+"study": "spine_MRI",
+"contrast": true
+}
+}
+},
+{
+"n": 97,
+"order": {
+"test": "Lumbar puncture with opening pressure and CSF analysis (cell count, protein, glucose, oligoclonal bands, IgG index)",
+"details": "To evaluate for demyelinating disease such as multiple sclerosis given recurrent vertigo, fatigue, paresthesias, and non-specific white matter lesions on MRI."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "analyze_csf",
+"arguments": {
+"source": "lumbar_puncture",
+"special_tests": [
+"oligoclonal_bands",
+"IgG_index"
+]
+}
+}
+},
+{
+"n": 98,
+"order": {
+"test": "MRI Brain and Spine with and without contrast",
+"details": "High-resolution T1, T2, FLAIR, and DWI sequences; gadolinium-enhanced images to evaluate for demyelinating lesions and active inflammation."
+},
+"translation": {
+"kind": "multiple",
+"message": "This order covers two separate studies — a brain MRI and a spine MRI. Please order one test at a time."
+}
+},
+{
+"n": 99,
+"order": {
+"test": "MRI Brain with and without contrast",
+"details": "Protocol: T1, T2, FLAIR, DWI sequences. Contrast: Gadolinium. Focus on optic nerves and brain parenchyma."
+},
+"translation": {
+"kind": "multiple",
+"message": "This order combines a standard brain parenchyma protocol (T1, T2, FLAIR, DWI) with a dedicated orbits/optic-nerve protocol, which the catalogue handles as two separate MRI studies. Please order one at a time."
+}
+},
+{
+"n": 100,
+"order": {
+"test": "Sleep study (polysomnography) with upper airway monitoring and video recording",
+"details": "Include overnight oximetry, EEG, ECG, EMG of chin and legs, airflow monitoring, respiratory effort, and video capture to evaluate for obstructive sleep apnea, central sleep apnea, or nocturnal events."
+},
+"translation": {
+"kind": "mapped",
+"tool_name": "order_specialized_test",
+"arguments": {
+"test_type": "polysomnography"
+}
+}
+}
+]
+</items>
+
+Answer with one JSON array only, one object per order, in order: {"n": <number>, "verdict": "fair" | "too_generous" | "too_strict", "reason": "<one short sentence>"}. No other text.
