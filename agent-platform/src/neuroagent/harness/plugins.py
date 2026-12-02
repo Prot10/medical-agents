@@ -67,7 +67,7 @@ def _simple(plugin_id: str, provides: str, build) -> Plugin:
 
 def _free_order_loop(config: Mapping[str, Any]) -> FreeOrderLoop:
     llm = GatekeeperLLM(
-        model=str(config.get("gatekeeper_model", "GLM-5.3-FP8-VERTEX")),
+        model=str(config.get("gatekeeper_model", "glm-5.3-flash-int4")),
         base_url=str(config.get("base_url", "https://aigw.cern.ch/v1")),
         key_file=str(config.get("key_file", "~/.config/cern-ml/aigw.key")),
         max_tokens=int(config.get("max_tokens", 100_000)),

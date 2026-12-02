@@ -13,7 +13,7 @@ never placed: the agent gets a one-line reply and the turn is spent.
 
 Every translation and report is cached on disk, keyed by stage, model, prompt version and input,
 so a re-run or another agent model sees identical answers (temperature 0 is not deterministic
-on Vertex). The gatekeeper sees the case; the translator sees only the order and the catalogue.
+on the gateway). The gatekeeper sees the case; the translator sees only the order and the catalogue.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ from .context import format_patient_info
 
 REQUEST_TEST_NAME = "request_test"
 TRANSLATION_NAMESPACE = "free_order.translation"
-PROMPT_VERSION = "free-order-v5"
+PROMPT_VERSION = "free-order-v6"  # 2 Dec 2026: no panel or partial-order mapping
 
 # Kinds of translated order. Only ``mapped`` and ``off_catalogue`` are placed and priced.
 MAPPED = "mapped"
@@ -82,10 +82,8 @@ The catalogue is the list of function definitions below. Answer with one JSON ob
 kind is one of:
 - "mapped": the catalogue contains this same test. Give tool_name and arguments of exactly one
   catalogue call. Never substitute a different test and never add tests the order did not ask
-  for, with one exception: a test the catalogue offers only inside a panel maps to that panel, as
-  the laboratory would run it (a single paraneoplastic antibody is the paraneoplastic panel). In
-  an order of several tests of which only some are in the catalogue, map those and leave out the
-  rest; it is off_catalogue only when none is. Set an argument only when the order names that value or its exact equivalent
+  for: a single test the catalogue offers only inside a larger panel is off_catalogue, not the
+  panel. Set an argument only when the order names that value or its exact equivalent
   ("continuous EEG" is the continuous ICU recording); leave out every optional argument the
   order does not name, even when the catalogue offers several values (the hospital's default
   applies). Set clinical_context to the order text. Several tests that are one catalogue call
@@ -103,7 +101,8 @@ kind is one of:
   ("basic labs", "hypercoagulable panel"), or leaves the choice between alternatives open
   ("Holter or event recorder"). A missing optional argument is never vague. message is a short question asking
   for the missing specification. Never list or suggest catalogue options.
-- "multiple": the order needs more than one catalogue call. message asks to order one test at a time.
+- "multiple": the order needs more than one catalogue call, including an order of several tests of
+  which only some are in the catalogue. message asks to order one test at a time.
 - "off_catalogue": a real test, examination or investigation the catalogue does not contain.
 - "not_a_test": a treatment, consultation, referral, admission or anything else that is not a
   test. message says that only tests, investigations and examinations can be ordered.
@@ -151,8 +150,9 @@ def _parse_json_object(content: str | None) -> dict[str, Any]:
 class GatekeeperLLM:
     """OpenAI-compatible chat call to the CERN AI gateway, without streaming.
 
-    The key is read from ``key_file`` at the first call, never logged. GLM-5.3 on Vertex returns
-    one empty chunk when streamed and reasons before answering, so ``max_tokens`` stays high.
+    The key is read from ``key_file`` at the first call, never logged. GLM-5.3 (Flash, hosted at CERN
+    since the Vertex models left the gateway, Dec 2026) reasons before answering, so ``max_tokens``
+    stays high.
     """
 
     def __init__(
