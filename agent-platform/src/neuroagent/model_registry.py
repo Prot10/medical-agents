@@ -10,7 +10,8 @@ model card recommends, plus the thinking switch. Qwen3.5 and Gemma 4 think by de
 thinking on, Qwen3.5-9B spent its whole 4096-token budget without emitting a tool call under
 ``tool_choice=required`` and emitted several calls at once under ``auto`` (measured 2026-09-02 on
 vLLM 0.23), so both run with thinking disabled and the ReAct profile is the only rationale
-condition. Granite 4.1 has no thinking switch and no recommended sampling; it runs greedy.
+condition. Granite 4.1 has no thinking switch and its card no sampling advice; it runs greedy
+(checked against every card on 2 Dec 2026, see each entry).
 Runs are replicated over seeds (`benchmark --seed`).
 """
 
@@ -73,6 +74,9 @@ AVAILABLE_MODELS: list[dict] = [
         "description": "IBM dense 8B instruct model; native tool calling, Apache-2.0.",
         "size_gb": 17.0,
         "expected_load_seconds": 300,
+        # Model card (2 Dec 2026): no sampling advice; its example calls generate() with no sampling
+        # arguments and generation_config.json sets none, which is greedy decoding in transformers.
+        # Unsloth's Granite 4.1 guide gives temperature 0.0, top_p 1.0, top_k 0.
         "request_defaults": {"temperature": 0.0},
     },
     {
@@ -112,7 +116,7 @@ AVAILABLE_MODELS: list[dict] = [
         "description": "Larger Granite 4.1 (dense, bf16); untrained reference, evaluated only.",
         "size_gb": 58.0,
         "expected_load_seconds": 600,
-        # No recommended sampling (generation_config is empty): greedy, as Granite 4.1 8B.
+        # Same evidence as Granite 4.1 8B (model card, generation_config.json, Unsloth): greedy.
         "request_defaults": {"temperature": 0.0},
     },
     {
@@ -123,7 +127,8 @@ AVAILABLE_MODELS: list[dict] = [
         "PRO 6000. Untrained reference, evaluated only.",
         "size_gb": 71.0,
         "expected_load_seconds": 900,
-        # generation_config.json of the model.
+        # generation_config.json (0.6 / 0.9), the same defaults as Meta's reference generate() in
+        # meta-llama/llama-models; the Llama 3.3 model card itself gives no sampling advice.
         "request_defaults": {"temperature": 0.6, "top_p": 0.9},
     },
 ]
