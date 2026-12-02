@@ -57,9 +57,9 @@ def row(path: str, summary: dict, campaigns: dict) -> dict:
     reason = next((why for prefix, why in (entry.get("invalid") or {}).items() if label.startswith(prefix)), "")
     reward = summary["mean_reward"]
     return {
-        "campaign": campaign, "split": split, "label": label, "model": summary["model_id"],
-        "profile": summary["profile"]["profile_id"], "seed": summary["seed"], "episodes": summary["episodes"],
-        "valid": "no" if reason else "yes", "invalid_reason": reason, "policy_review": summary["policy_review"],
+        "campaign": campaign, "split": split, "label": label, "model": summary.get("model_id", f"scripted/{label}"),
+        "profile": summary.get("profile", {}).get("profile_id", "scripted"), "seed": summary.get("seed", 0), "episodes": summary["episodes"],
+        "valid": "no" if reason else "yes", "invalid_reason": reason, "policy_review": summary.get("policy_review", "draft (not reportable)"),
         "reward_version": "v3" if "unjustified_actions" in reward else "before v3",
         **{key: summary.get(key, "") for key in RUN}, **{key: reward.get(key, "") for key in REWARD},
     }

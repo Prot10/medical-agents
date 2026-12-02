@@ -9,7 +9,9 @@ compared alone:
             own arguments), required first, in an order that respects every sequence constraint;
   no_tool   no order at all: the diagnosis at the first turn;
   shotgun   the same case-independent battery for every case: every distinct study some policy of
-            the benchmark requires, most often required first, ordered while the turn budget allows.
+            the benchmark requires, most often required first, ordered while the turn budget allows;
+  fixed-kN  (Fig. 3d, 2 Dec 2026) the first N studies of the same kind of battery in every case, the
+            battery built from the training cases only, so no test policy chooses it (`--fixed-k 0 1 ... 11`).
 
 An order that would overrun the cost budget is skipped, not placed: the required work-up of every
 case fits it (at most USD 11 937, glioma), but in three glioma cases the recommended studies on top
@@ -146,10 +148,13 @@ class ScriptedModel:
         ))
 
 
-def _run(job: tuple[str, NeuroBenchCase, list, Path]) -> dict:
-    agent, case, battery, output = job
+def _run(job: tuple[str, NeuroBenchCase, list, list, Path]) -> dict:
+    agent, case, battery, battery_train, output = job
     profile = load_profiles(PROFILES_DIR)[PROFILE]
-    orders = {"perfect": _perfect_order(case), "no_tool": [], "shotgun": battery}[agent]
+    if agent.startswith("fixed-k"):
+        orders = battery_train[: int(agent.removeprefix("fixed-k"))]
+    else:
+        orders = {"perfect": _perfect_order(case), "no_tool": [], "shotgun": battery}[agent]
     context = RunContext(
         profile_id=f"scripted-{agent}",
         model=ScriptedModel(agent, orders, profile.max_cost_usd),
@@ -227,6 +232,8 @@ def main(argv: list[str] | None = None) -> None:
         help="also write the perfect agent's completed episodes as SFT candidate records (train split only)",
     )
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--fixed-k", nargs="+", type=int, default=[],
+                        help="also run the fixed-kN agents: the first N studies of the training battery in every case")
     args = parser.parse_args(argv)
     _, cases = load_dataset(DATASETS[DEFAULT_DATASET_VERSION].path)
     battery = shotgun_battery(cases)
@@ -239,12 +246,14 @@ def main(argv: list[str] | None = None) -> None:
         selected = [cases[c] for c in split_case_ids(dataset_path, args.split)]
     else:
         selected = list(cases.values())
-    for agent in args.agents:
+    battery_train = shotgun_battery({c: cases[c] for c in split_case_ids(dataset_path, "train")})
+    agents = list(args.agents) + [f"fixed-k{k}" for k in args.fixed_k]
+    for agent in agents:
         (args.output / agent / "episodes").mkdir(parents=True, exist_ok=True)
-    jobs = [(agent, case, battery, args.output) for agent in args.agents for case in selected]
+    jobs = [(agent, case, battery, battery_train, args.output) for agent in agents for case in selected]
     with Pool(args.workers) as pool:
         rows = pool.map(_run, jobs, chunksize=8)
-    for agent in args.agents:
+    for agent in agents:
         agent_rows = [r for r in rows if r["agent"] == agent]
         (args.output / agent / "rewards.jsonl").write_text("".join(json.dumps(r) + "\n" for r in agent_rows))
         (args.output / agent / "summary.json").write_text(json.dumps(summarize(agent_rows), indent=2))
@@ -252,6 +261,9 @@ def main(argv: list[str] | None = None) -> None:
         write_sft_records(args.output / "perfect" / "episodes", selected, args.sft_records)
     (args.output / "shotgun_battery.json").write_text(json.dumps(
         [{"tool": p.tool_name, "arguments": p.required_arguments} for p, _ in battery], indent=1))
+    if args.fixed_k:
+        (args.output / "fixed_k_battery.json").write_text(json.dumps(
+            [{"tool": p.tool_name, "arguments": p.required_arguments} for p, _ in battery_train], indent=1))
     if set(args.agents) == set(AGENTS):
         result = report(rows)
         (args.output / "report.json").write_text(json.dumps(result, indent=2))
