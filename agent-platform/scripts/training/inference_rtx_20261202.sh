@@ -46,7 +46,12 @@ serve() {  # serve LOG [vllm args]: start vLLM, wait until it answers
   done
   mark "server failed ($1)"; stop; return 1
 }
-stop() { [ -n "$S" ] && { kill $S 2>/dev/null; wait $S 2>/dev/null; }; S=; sleep 10; }
+stop() {  # the vllm_serve.py parent can hang after SIGTERM once its engine is gone (2 Dec 2026): -9 after 60 s
+  [ -n "$S" ] || return 0
+  kill $S 2>/dev/null
+  for _ in $(seq 1 12); do kill -0 $S 2>/dev/null || break; sleep 5; done
+  kill -9 $S 2>/dev/null; wait $S 2>/dev/null; S=; sleep 10
+}
 
 run() {  # run DIR CONC [benchmark args]: one (arm, seed), resumable, in the background
   local dir=$1 conc=$2; shift 2
