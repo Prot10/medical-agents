@@ -15,7 +15,7 @@ sft_tune_20261125:
     train60/v: "adapter layer names did not match the served model"
 e1_qwen3.5-9b:
   split: validation
-  what: E1 seed 1, both arms, checkpoints; scored on the reward of the time (before v3)
+  what: E1 seed 1, both arms, checkpoints, scored on the reward of the time (before v3); seed-2 is the outcome arm seed 2 on the current cases and reward v3 (validation, 2 Dec)
 e1_qwen3.5-9b-policy-v3:
   split: validation
   what: E1 seed 1, policy arm retrained on reward v3
@@ -36,3 +36,11 @@ e1_seed1_rescored_20261130:
 scripted_test_20261202:
   split: test
   what: scripted agents on the test split (no model, deterministic, one "seed"); perfect, no test, every required study, and the first k studies of a battery built from the training cases (Fig. 3d)
+inference_20261202:
+  split: from label
+  what: test of A and B (119 x 3, one server with the adapters; untrained, A 0.06 ckpt 350, A 0.03 ckpt 300, B seeds 1 and 2 ckpt 50) and the thinking rerun on validation (60 x 3, off and 8k/16k/32k per turn), current cases
+  invalid:
+    test/policy-v3: "A with penalty 0.03: kept as the penalty comparison only, not a model of the paper (Andrea, 2 Dec)"
+e1_qwen3.5-9b-policy-p06:
+  split: validation
+  what: E1 policy arm with 0.06 per unjustified action, seed 1, current cases; checkpoints and the untrained model on validation 60 x 3

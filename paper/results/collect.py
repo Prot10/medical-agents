@@ -51,7 +51,8 @@ def row(path: str, summary: dict, campaigns: dict) -> dict:
     label = SEED.sub("", rest)
     split = entry["split"]
     if split == "from label":
-        split = {"validation": "validation", "train60": "train (60 cases)", "train": "train", "test": "test"}[label.split("/")[0]]
+        split = {"validation": "validation", "train60": "train (60 cases)", "train": "train", "test": "test",
+                 "thinking": "validation"}[label.split("/")[0]]
     if label == "gate":
         split = "train (5 cases)"
     reason = next((why for prefix, why in (entry.get("invalid") or {}).items() if label.startswith(prefix)), "")

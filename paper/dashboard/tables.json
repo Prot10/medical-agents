@@ -1,0 +1,133 @@
+{
+  "columns": {
+    "diagnosis": {"label": "Correct diagnoses", "fmt": "pct"},
+    "required_action_coverage": {"label": "Required tests ordered", "fmt": "pct"},
+    "unjustified_actions": {"label": "Useless tests per case", "fmt": "num1"},
+    "mean_tool_calls": {"label": "Tests per case", "fmt": "num1"},
+    "mean_cost_usd": {"label": "Cost per case ($)", "fmt": "usd"},
+    "scalar": {"label": "Policy score", "fmt": "num2"},
+    "safety": {"label": "Safety", "fmt": "num2"},
+    "completion_rate": {"label": "Episodes completed", "fmt": "pct"},
+    "mean_tokens": {"label": "Tokens per case", "fmt": "k"}
+  },
+  "tables": [
+    {
+      "id": "fig2", "title": "Figure 2 and Supplementary Table 2: untrained models on the test set (119 cases)",
+      "columns": ["diagnosis", "required_action_coverage", "unjustified_actions", "mean_tool_calls", "mean_cost_usd", "scalar"],
+      "rows": [
+        {"name": "Qwen3.5-9B", "source": ["inference_20261202", "test/untrained"], "note": "same server and code as models A and B"},
+        {"name": "Gemma 4 E4B", "source": ["baselines_test_20261125", "gemma-4-e4b/untrained"]},
+        {"name": "Granite 4.1 8B", "source": ["baselines_test_20261125", "granite-4.1-8b/untrained"]},
+        {"name": "Qwen3.8-27B", "source": ["baselines_test_20261125", "qwen3.8-27b/untrained"]},
+        {"name": "Gemma 4 31B", "source": ["baselines_test_20261125", "gemma-4-31b/untrained"]},
+        {"name": "Granite 4.1 30B", "source": ["baselines_test_20261125", "granite-4.1-30b/untrained"]},
+        {"name": "Llama 3.3 70B", "source": ["llama_rerun_20261129", "llama-3.3-70b/untrained"]},
+        {"name": "Classes of correct diagnoses (complete, test missing, useless tests, unsafe)", "status": "missing: analysis of the episodes, no GPU"},
+        {"name": "Neurologists on the same cases", "status": "missing: physician study"}
+      ]
+    },
+    {
+      "id": "fig3", "title": "Figure 3 and Extended Data Table 1: the two rewards on the test set (119 cases)",
+      "columns": ["diagnosis", "required_action_coverage", "unjustified_actions", "mean_tool_calls", "mean_cost_usd", "safety", "scalar"],
+      "rows": [
+        {"name": "Untrained Qwen3.5-9B", "source": ["inference_20261202", "test/untrained"]},
+        {"name": "Outcome reward (B), training 1", "source": ["inference_20261202", "test/outcome-s1"]},
+        {"name": "Outcome reward (B), training 2", "source": ["inference_20261202", "test/outcome-s2"]},
+        {"name": "Policy reward (A, 0.06 per useless test)", "source": ["inference_20261202", "test/policy-p06"]},
+        {"name": "Differences with confidence intervals and P", "status": "missing: case-level bootstrap, no GPU"},
+        {"name": "Per test condition (Fig. 3c)", "status": "missing: analysis of the episodes, no GPU"},
+        {"name": "Same three models on the 100 MIMIC admissions", "status": "missing: run on rockhopper, needs Andrea's go-ahead"}
+      ]
+    },
+    {
+      "id": "fig3d", "title": "Figure 3d and Supplementary Table 4: scripted agents on the test set (always the right diagnosis)",
+      "columns": ["required_action_coverage", "unjustified_actions", "mean_tool_calls", "mean_cost_usd", "scalar"],
+      "rows": [
+        {"name": "No tests", "source": ["scripted_test_20261202", "no_tool"]},
+        {"name": "Same 1 test in every case", "source": ["scripted_test_20261202", "fixed-k1"]},
+        {"name": "Same 2 tests", "source": ["scripted_test_20261202", "fixed-k2"]},
+        {"name": "Same 3 tests", "source": ["scripted_test_20261202", "fixed-k3"]},
+        {"name": "Same 4 tests", "source": ["scripted_test_20261202", "fixed-k4"]},
+        {"name": "Same 5 tests", "source": ["scripted_test_20261202", "fixed-k5"]},
+        {"name": "Same 6 tests", "source": ["scripted_test_20261202", "fixed-k6"]},
+        {"name": "Same 7 tests", "source": ["scripted_test_20261202", "fixed-k7"]},
+        {"name": "Same 8 tests", "source": ["scripted_test_20261202", "fixed-k8"]},
+        {"name": "Same 9 tests", "source": ["scripted_test_20261202", "fixed-k9"]},
+        {"name": "Same 10 tests", "source": ["scripted_test_20261202", "fixed-k10"]},
+        {"name": "Same 11 tests", "source": ["scripted_test_20261202", "fixed-k11"]},
+        {"name": "Every required study of the benchmark", "source": ["scripted_test_20261202", "shotgun"]},
+        {"name": "Perfect (the policy's work-up)", "source": ["scripted_test_20261202", "perfect"]}
+      ]
+    },
+    {
+      "id": "fig6", "title": "Figure 6 and Supplementary Table 4: where the gain comes from (test set)",
+      "columns": ["diagnosis", "required_action_coverage", "unjustified_actions", "mean_tool_calls", "mean_cost_usd", "mean_tokens", "scalar"],
+      "rows": [
+        {"name": "Qwen3.5-9B untrained", "source": ["inference_20261202", "test/untrained"]},
+        {"name": "Qwen3.5-9B, rules in the prompt", "source": ["baselines_test_20261125", "qwen3.5-9b/rules"]},
+        {"name": "Qwen3.5-9B, supervised fine-tuning", "source": ["sft_served_20261129", "test/v3"]},
+        {"name": "Qwen3.5-9B, multi-agent panel", "source": ["baselines_test_20261125", "qwen3.5-9b/panel"]},
+        {"name": "Qwen3.5-9B, policy reward (A)", "source": ["inference_20261202", "test/policy-p06"]},
+        {"name": "Qwen3.8-27B untrained", "source": ["baselines_test_20261125", "qwen3.8-27b/untrained"]},
+        {"name": "Qwen3.8-27B, rules in the prompt", "source": ["baselines_test_20261125", "qwen3.8-27b/rules"]},
+        {"name": "Qwen3.8-27B, multi-agent panel", "source": ["baselines_test_20261125", "qwen3.8-27b/panel"]},
+        {"name": "Gemma 4 31B, rules", "source": ["baselines_test_20261125", "gemma-4-31b/rules"]},
+        {"name": "Gemma 4 31B, panel", "source": ["baselines_test_20261125", "gemma-4-31b/panel"]},
+        {"name": "Granite 4.1 30B, rules", "source": ["baselines_test_20261125", "granite-4.1-30b/rules"]},
+        {"name": "Granite 4.1 30B, panel", "source": ["baselines_test_20261125", "granite-4.1-30b/panel"]},
+        {"name": "Llama 3.3 70B, rules", "source": ["llama_rerun_20261129", "llama-3.3-70b/rules"]},
+        {"name": "Llama 3.3 70B, panel", "source": ["llama_rerun_20261129", "llama-3.3-70b/panel"]},
+        {"name": "GPU memory and time per case (Fig. 6b, Supp. 10)", "status": "missing: to be measured"}
+      ]
+    },
+    {
+      "id": "ed7", "title": "Extended Data Figure 7: controls (test set)",
+      "columns": ["diagnosis", "required_action_coverage", "unjustified_actions", "mean_tool_calls", "scalar"],
+      "rows": [
+        {"name": "Qwen3.5-9B with the list of tests", "source": ["inference_20261202", "test/untrained"]},
+        {"name": "No tests allowed (story only)", "source": ["baselines_test_20261125", "qwen3.5-9b/no-test"]},
+        {"name": "No list: orders in free text, translated", "status": "planned: translator check by Andrea first"}
+      ]
+    },
+    {
+      "id": "ed2", "title": "Extended Data Figure 2: choice of the penalty (validation, 60 cases; checkpoint chosen by its own reward)",
+      "columns": ["diagnosis", "required_action_coverage", "unjustified_actions", "mean_tool_calls", "scalar"],
+      "rows": [
+        {"name": "Untrained (step 1 run)", "source": ["e1_seed1_rescored_20261130", "val/policy/base"]},
+        {"name": "Penalty 0.03, checkpoint 300", "source": ["e1_seed1_rescored_20261130", "val/policy/checkpoint-300"]},
+        {"name": "Penalty 0.06, checkpoint 350 (chosen)", "source": ["e1_qwen3.5-9b-policy-p06", "seed-1/val/policy/checkpoint-350"]},
+        {"name": "Outcome reward training 1, checkpoint 50", "source": ["e1_seed1_rescored_20261130", "val/outcome/checkpoint-50"]},
+        {"name": "Outcome reward training 2, checkpoint 50", "source": ["e1_qwen3.5-9b", "seed-2/val/outcome/checkpoint-50"]}
+      ]
+    },
+    {
+      "id": "supp11", "title": "Supplementary Table 11: thinking off and on (validation, 60 cases, current cases)",
+      "columns": ["diagnosis", "required_action_coverage", "mean_tool_calls", "completion_rate", "mean_tokens", "scalar"],
+      "rows": [
+        {"name": "Thinking off", "source": ["inference_20261202", "thinking/off"]},
+        {"name": "Thinking on, 8k tokens per turn", "source": ["inference_20261202", "thinking/8192"], "status": "running (2 Dec)"},
+        {"name": "Thinking on, 16k tokens per turn", "source": ["inference_20261202", "thinking/16384"], "status": "running (2 Dec)"},
+        {"name": "Thinking on, 32k tokens per turn", "source": ["inference_20261202", "thinking/32768"], "status": "running (2 Dec)"}
+      ]
+    },
+    {
+      "id": "physicians", "title": "Figures 4 and 5, Extended Data Figure 3, Supplementary Tables 9, 12-14: physicians and MIMIC",
+      "columns": [],
+      "rows": [
+        {"name": "Agreement between the two neurologists", "status": "missing: physician study"},
+        {"name": "Blind ratings of the work-ups against the score", "status": "missing: physician study"},
+        {"name": "Neurologists against the models on the same admissions", "status": "missing: physician study"},
+        {"name": "Models against the clinicians who treated the MIMIC patients", "status": "missing: MIMIC run on rockhopper"}
+      ]
+    },
+    {
+      "id": "notplanned", "title": "Need new training (left out for now, 1 Dec)",
+      "columns": [],
+      "rows": [
+        {"name": "Outcome reward without the cost term (Fig. 3b)", "status": "not planned"},
+        {"name": "Training other models (Extended Data Fig. 4)", "status": "not planned"},
+        {"name": "Second split with other conditions held out (Extended Data Fig. 9)", "status": "not planned"}
+      ]
+    }
+  ]
+}

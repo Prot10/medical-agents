@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeuroAgent live</title>
+<style>
+:root { color-scheme:light dark; --bg:#f4f4f2; --card:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --mute:#85837c; --line:#e3e2dd; --track:#e9e8e3; --blue:#0072B2; --good:#009E73; --warn:#E69F00; --bad:#D55E00; }
+@media (prefers-color-scheme: dark) { :root { --bg:#111110; --card:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --mute:#8f8d85; --line:#2d2c2a; --track:#2a2927; --blue:#56B4E9; } }
+* { box-sizing:border-box; }
+body { margin:0; padding:14px 18px 40px; background:var(--bg); color:var(--ink); font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; font-variant-numeric:tabular-nums; }
+header { display:flex; align-items:center; gap:10px; margin-bottom:12px; } h1 { font-size:16px; margin:0; } .age { color:var(--mute); margin-left:auto; }
+nav button { font:inherit; font-size:12.5px; padding:3px 11px; border-radius:99px; border:1px solid var(--line); background:var(--card); color:var(--ink2); cursor:pointer; }
+nav button.on { background:var(--ink); color:var(--card); border-color:var(--ink); }
+.tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:10px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:11px 13px; min-width:0; }
+.tile b { display:block; font-size:24px; font-weight:620; line-height:1.15; } .k, .tile span { color:var(--mute); font-size:11.5px; }
+.machines { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:10px; margin-bottom:10px; }
+.row { display:flex; align-items:center; gap:7px; } .row > .r { margin-left:auto; } .name { font-weight:600; }
+.dot { width:8px; height:8px; border-radius:50%; flex:none; background:var(--mute); } .dot.good{background:var(--good)} .dot.run{background:var(--blue)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--bad)}
+.big { font-size:22px; font-weight:620; } .big small { font-size:11.5px; font-weight:400; color:var(--mute); margin-left:3px; }
+.meter { height:5px; border-radius:4px; background:var(--track); overflow:hidden; min-width:60px; } .meter i { display:block; height:100%; background:var(--blue); border-radius:4px; }
+.meters { display:grid; grid-template-columns:auto 1fr auto; gap:4px 8px; align-items:center; margin-top:8px; }
+svg.spark { width:100%; height:30px; display:block; margin-top:6px; }
+h2 { font-size:13px; margin:0 0 6px; } .scroll { overflow-x:auto; }
+table.list { border-collapse:collapse; width:100%; } .list th { text-align:left; font-size:11.5px; color:var(--mute); font-weight:500; padding:4px 7px; border-bottom:1px solid var(--line); cursor:pointer; white-space:nowrap; }
+.list td { border-bottom:1px solid var(--line); padding:5px 7px; white-space:nowrap; } .list td.num { text-align:right; }
+.pill { display:inline-block; padding:0 8px; border-radius:99px; border:1px solid var(--line); font-size:11.5px; color:var(--ink2); }
+.pill.done { border-color:var(--good); color:var(--good); } .pill.missing { border-color:var(--bad); color:var(--bad); } .pill.planned { border-color:var(--warn); color:var(--warn); }
+.drivers pre { margin:4px 0 0; font-size:11px; color:var(--ink2); white-space:pre-wrap; }
+.paper .card { margin-bottom:12px; } .sd { color:var(--mute); font-size:11px; margin-left:3px; } .note { color:var(--mute); font-size:11.5px; }
+.bar { display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap; } .bar input { font:inherit; font-size:12px; padding:3px 9px; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+.warnbox { border-color:var(--bad); color:var(--bad); margin-bottom:10px; }
+</style>
+</head>
+<body>
+<header><span class="dot" id="live"></span><h1>NeuroAgent live</h1>
+<nav id="tabs"><button data-t="now" class="on">Now</button> <button data-t="paper">Paper numbers</button></nav>
+<span class="age" id="age">connecting&#8230;</span></header>
+<main id="now">
+  <div id="problem"></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="machines" id="machines"></div>
+  <div class="card" style="margin-bottom:10px"><div class="row"><h2>Runs on the machines now</h2><span class="k r">progress = episodes written / cases; training = steps</span></div>
+    <div class="scroll"><table class="list" id="runs"></table></div></div>
+  <div class="card drivers"><h2>Driver scripts (last lines of their status files)</h2><div id="drivers"></div></div>
+</main>
+<main id="paper" class="paper" hidden>
+  <div class="bar"><span class="k" id="tables-age"></span><input id="q" placeholder="filter rows"><span class="k">mean over seeds, s.d. in grey; draft policies: nothing is reportable yet</span></div>
+  <div id="tables"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const el = (t, a = {}, ...kids) => { const e = document.createElement(t); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); for (const x of kids) if (x != null) e.append(x); return e; };
+const dur = s => { s = Math.max(0, s); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m` : `${Math.floor(s)}s`; };
+const k = x => x == null ? '–' : x >= 1e6 ? (x / 1e6).toFixed(2) + 'M' : x >= 1e3 ? (x / 1e3).toFixed(1) + 'K' : String(Math.round(x));
+const meter = f => { const i = el('i'); i.style.width = Math.min(100, 100 * (f || 0)) + '%'; return el('div', {class: 'meter'}, i); };
+const dot = c => el('span', {class: 'dot ' + (c || '')});
+function spark(h) {
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'); s.setAttribute('class', 'spark'); s.setAttribute('viewBox', '0 0 100 30'); s.setAttribute('preserveAspectRatio', 'none');
+  if (h && h.length > 1) { const top = Math.max(1, ...h), p = document.createElementNS(NS, 'polyline');
+    p.setAttribute('points', h.map((v, i) => `${100 * i / (h.length - 1)},${28 - 26 * v / top}`).join(' '));
+    p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'var(--blue)'); p.setAttribute('stroke-width', '2'); p.setAttribute('vector-effect', 'non-scaling-stroke'); s.append(p); }
+  return s;
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $('now').hidden = b.dataset.t !== 'now'; $('paper').hidden = b.dataset.t !== 'paper'; location.hash = b.dataset.t;
+});
+if (location.hash === '#paper') document.querySelector('#tabs button[data-t=paper]').click();
+
+let sortKey = null, sortDir = 1;
+function renderNow(s) {
+  const now = s.now, machines = s.machines || [];
+  $('problem').replaceChildren(...(s.problem ? [el('div', {class: 'card warnbox'}, 'Collector problem: ' + s.problem)] : []));
+  const runs = machines.flatMap(m => (m.runs || []).map(r => ({...r, host: m.name || m.host})));
+  const tps = machines.reduce((a, m) => a + (m.gen_tps || 0), 0);
+  const inflight = machines.reduce((a, m) => a + ((m.vllm || {}).num_requests_running || 0), 0);
+  const tiles = [[runs.filter(r => r.kind === 'inference').length, 'inference runs now'], [runs.filter(r => r.kind === 'training').length, 'trainings now'],
+    [k(tps), 'generated tokens / s'], [inflight, 'requests in flight'], [machines.filter(m => !m.error && !m.stale_s).length + ' / ' + machines.length, 'machines reporting']];
+  $('tiles').replaceChildren(...tiles.map(([v, t]) => el('div', {class: 'card tile'}, el('b', {}, String(v)), el('span', {}, t))));
+  $('machines').replaceChildren(...machines.map(m => {
+    const v = m.vllm, bad = m.error || m.stale_s, busy = (m.runs || []).length || (v && v.num_requests_running);
+    const card = el('div', {class: 'card'}, el('div', {class: 'row'}, dot(bad ? 'bad' : busy ? 'run' : 'good'), el('span', {class: 'name'}, m.name || m.host), el('span', {class: 'k r'}, m.where || '')));
+    if (m.error) { card.append(el('div', {class: 'k'}, m.error)); return card; }
+    if (m.stale_s) card.append(el('div', {class: 'k', style: 'color:var(--bad)'}, `last report ${dur(m.stale_s)} ago`));
+    const meters = el('div', {class: 'meters'});
+    for (const g of m.gpus || []) {
+      meters.append(el('span', {class: 'k'}, 'GPU'), meter(g.util / 100), el('span', {class: 'k'}, Math.round(g.util) + '%'));
+      meters.append(el('span', {class: 'k'}, 'memory'), meter(g.mem_used_gb / g.mem_total_gb), el('span', {class: 'k'}, `${g.mem_used_gb.toFixed(0)} / ${g.mem_total_gb.toFixed(0)} GB`));
+    }
+    if (v) meters.append(el('span', {class: 'k'}, 'KV cache'), meter(v.kv_cache_usage_perc), el('span', {class: 'k'}, Math.round(100 * (v.kv_cache_usage_perc || 0)) + '%'));
+    card.append(meters);
+    if (v) {
+      card.append(el('div', {class: 'row', style: 'margin-top:8px'}, el('span', {class: 'big'}, k(m.gen_tps), el('small', {}, 'generated tok/s')),
+        el('span', {class: 'big r'}, k(m.prompt_tps), el('small', {}, 'prompt tok/s'))));
+      card.append(spark(m.spark));
+      card.append(el('div', {class: 'k'}, `vLLM: ${v.num_requests_running || 0} running, ${v.num_requests_waiting || 0} waiting` + (v.models ? ' · serves ' + v.models.join(', ') : '')));
+    } else card.append(el('div', {class: 'k', style: 'margin-top:6px'}, 'no vLLM server on port 8000'));
+    return card;
+  }));
+  const cols = [['host', 'machine'], ['kind', 'kind'], ['what', 'what'], ['split', 'cases'], ['seed', 'seed'], ['progress', 'progress'], ['eta', 'time left'], ['age_s', 'running for']];
+  const rows = runs.map(r => {
+    const what = r.kind === 'training' ? `${r.reward} reward${r.penalty ? ', penalty ' + r.penalty : ''}` : `${r.profile} · ${r.model}${r.thinking ? ' · thinking ' + r.thinking : ''}`;
+    const f = r.total ? r.done / r.total : 0, eta = f > 0.02 ? r.age_s * (1 - f) / f : null;
+    return {...r, what, progress: f, eta};
+  });
+  if (sortKey) rows.sort((a, b) => (a[sortKey] > b[sortKey] ? 1 : -1) * sortDir);
+  const head = el('tr', {}, ...cols.map(([key, label]) => { const th = el('th', {}, label); th.onclick = () => { sortDir = sortKey === key ? -sortDir : 1; sortKey = key; renderNow(s); }; return th; }));
+  $('runs').replaceChildren(head, ...(rows.length ? rows.map(r => el('tr', {}, el('td', {}, r.host), el('td', {}, r.kind), el('td', {}, r.what), el('td', {}, r.kind === 'training' ? 'train' : r.split),
+    el('td', {}, r.seed ?? ''), el('td', {}, el('div', {class: 'row'}, meter(r.progress), el('span', {class: 'k'}, `${r.done} / ${r.total}`))),
+    el('td', {}, r.eta == null ? '–' : dur(r.eta)), el('td', {}, dur(r.age_s)))) : [el('tr', {}, el('td', {colspan: 8, class: 'k'}, 'nothing running'))]));
+  const drivers = machines.flatMap(m => (m.drivers || []).map(d => ({...d, host: m.name || m.host})));
+  $('drivers').replaceChildren(...drivers.map(d => el('div', {style: 'margin-top:8px'}, el('div', {class: 'row'}, el('b', {}, d.driver), el('span', {class: 'k'}, d.host), el('span', {class: 'k r'}, 'updated ' + dur(d.age_s) + ' ago')), el('pre', {}, d.last.join('\n')))));
+  $('age').textContent = `read ${dur(Date.now() / 1000 - now)} ago on ${s.collector}`; $('live').className = 'dot ' + (Date.now() / 1000 - now < 30 ? 'good' : 'warn');
+}
+
+const FMT = {pct: x => (100 * x).toFixed(1) + '%', num1: x => x.toFixed(1), num2: x => x.toFixed(3), usd: x => '$' + Math.round(x).toLocaleString('en'), k: x => k(x)};
+let TABLES = null;
+function renderPaper() {
+  const t = TABLES; if (!t) return; const q = $('q').value.toLowerCase();
+  $('tables-age').textContent = `tables rebuilt from EOS ${dur(Date.now() / 1000 - t.built)} ago` + (t.problem ? ' · problem: ' + t.problem : '');
+  $('tables').replaceChildren(...t.tables.map(tb => {
+    const rows = tb.rows.filter(r => !q || r.name.toLowerCase().includes(q) || tb.title.toLowerCase().includes(q)); if (!rows.length) return '';
+    const done = tb.rows.filter(r => r.status === 'done').length;
+    const head = el('tr', {}, el('th', {}, ''), ...tb.columns.map(c => el('th', {}, t.columns[c].label)), el('th', {}, 'runs'), el('th', {}, 'status'));
+    const body = rows.map(r => el('tr', {}, el('td', {}, r.name, r.note ? el('div', {class: 'note'}, r.note) : null),
+      ...tb.columns.map(c => { const v = r.values && r.values[c], s = r.sd && r.sd[c], f = FMT[t.columns[c].fmt];
+        return el('td', {class: 'num'}, v == null ? '–' : f(v), s == null || v == null ? null : el('span', {class: 'sd'}, '±' + (t.columns[c].fmt === 'pct' ? (100 * s).toFixed(1) : t.columns[c].fmt === 'usd' ? Math.round(s) : s.toFixed(t.columns[c].fmt === 'num2' ? 3 : 1)))); }),
+      el('td', {class: 'k'}, r.seeds ? `${r.seeds} × ${r.episodes}` : ''),
+      el('td', {}, el('span', {class: 'pill ' + (r.status === 'done' ? 'done' : /planned|not planned/.test(r.status) ? 'planned' : 'missing')}, r.status))));
+    return el('div', {class: 'card'}, el('div', {class: 'row'}, el('h2', {}, tb.title), el('span', {class: 'k r'}, `${done} of ${tb.rows.length} rows filled`)),
+      el('div', {class: 'scroll'}, el('table', {class: 'list'}, head, ...body)));
+  }));
+}
+$('q').oninput = renderPaper;
+async function poll() { try { renderNow(await (await fetch('status.json', {cache: 'no-store'})).json()); } catch (e) { $('live').className = 'dot bad'; $('age').textContent = 'no answer from the server'; } }
+async function pollTables() { try { TABLES = await (await fetch('tables.json', {cache: 'no-store'})).json(); renderPaper(); } catch (e) {} }
+poll(); pollTables(); setInterval(poll, 5000); setInterval(pollTables, 60000);
+</script>
+</body>
+</html>
