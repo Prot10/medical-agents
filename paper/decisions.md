@@ -338,3 +338,12 @@ Both, with different roles.
 - On MIMIC, Gemma 4 31B, Granite 4.1 30B and Llama 3.3 70B now run the standard set-up only
   (`scripts/training/mimic_baselines_rest_rtx_20261203.sh`). Their rules and panel runs on the test split already
   exist (26-30 Nov); they are kept on EOS but not reported.
+
+## Qwen3.5-27B as the main larger reference (3 Dec 2026, Andrea)
+
+- Qwen3.5-27B replaces Qwen3.8-27B as the main larger reference (Fig. 2 and the Qwen ablation of Fig. 6): same
+  generation, architecture, template and tool-call syntax as Qwen3.5-9B, so only the size changes. Qwen3.8-27B is
+  kept as a same-size, newer-generation row; its numbers are not discarded.
+- Qwen3.5-27B runs the three set-ups of the Qwen ablation (untrained, rules, panel), thinking off, 3 seeds, on the
+  test split and on MIMIC (`scripts/training/qwen35_27b_rtx_20261203.sh`), after gpt-oss-120b and before the
+  Extended Data Fig. 4 trainings; a two-case smoke run gates it.

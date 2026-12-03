@@ -6,7 +6,8 @@
 # greedy decoding; its training tries use temperature 1.0 (Andrea, 3 Dec), its evaluation stays greedy.
 # Two trainings share the card as A and B did in E1 (about 75 GB together): Gemma and Granite first, Qwen as soon as one ends.
 # Waits for the MIMIC baselines (MIMIC_BL_EXIT), the no-list test (FO_EXIT in /tmp/fotest/status.txt) and gpt-oss-120b
-# (GPTOSS_EXIT in /tmp/gptoss/status.txt, queued before the trainings by Andrea on 3 Dec) so the card is free.
+# (GPTOSS_EXIT in /tmp/gptoss/status.txt) and Qwen3.5-27B (Q27_EXIT in /tmp/q27/status.txt), both queued before the
+# trainings by Andrea on 3 Dec, so the card is free.
 #
 # Usage (pod, tmux `work`): SNAP=/eos/.../ed4_<commit>.tar.gz bash ed4_train_rtx_20261203.sh
 # Logs in /tmp/ed4/<model>, synced to $RUNS/ed4_<model>-policy-p06/seed-1 every 15 min; adapters and checkpoints
@@ -43,9 +44,9 @@ for hf in google/gemma-4-E4B-it ibm-granite/granite-4.1-8b Qwen/Qwen3.5-4B; do
 done
 mark "env ready: $NAME commit $(cat "$R/COMMIT" 2>/dev/null)"
 
-mark "waiting for the MIMIC baselines, the no-list test and gpt-oss-120b"
+mark "waiting for the MIMIC baselines, the no-list test, gpt-oss-120b and Qwen3.5-27B"
 until grep -q MIMIC_BL_EXIT= /tmp/mimicbl/status.txt 2>/dev/null && grep -q FO_EXIT= /tmp/fotest/status.txt 2>/dev/null \
-      && grep -q GPTOSS_EXIT= /tmp/gptoss/status.txt 2>/dev/null; do sleep 120; done
+      && grep -q GPTOSS_EXIT= /tmp/gptoss/status.txt 2>/dev/null && grep -q Q27_EXIT= /tmp/q27/status.txt 2>/dev/null; do sleep 120; done
 until [ "$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -1)" -lt 2000 ]; do sleep 60; done
 mark "card free, training starts"
 nvidia-smi --query-gpu=timestamp,utilization.gpu,memory.used --format=csv,noheader -l 60 > "$L/gpu.csv" & SMI=$!

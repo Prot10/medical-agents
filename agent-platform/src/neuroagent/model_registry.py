@@ -13,6 +13,8 @@ vLLM 0.23), so both run with thinking disabled and the ReAct profile is the only
 condition. Granite 4.1 has no thinking switch and its card no sampling advice; it runs greedy
 (checked against every card on 2 Dec 2026, see each entry).
 Qwen3.5-4B is a smaller sibling trained for Extended Data Fig. 4 (Andrea, 3 Dec 2026).
+Qwen3.5-27B is the main larger reference since 3 Dec 2026 (Andrea): the same generation, architecture, template
+and tool-call syntax as Qwen3.5-9B, so only the size changes. Qwen3.8-27B stays as a same-size, newer-generation row.
 gpt-oss-120b (OpenAI, Aug 2025, still the latest gpt-oss on 3 Dec 2026) is one more larger untrained
 reference (Andrea, 3 Dec 2026). Its reasoning cannot be switched off; it runs at the lowest effort,
 "low", the closest to the thinking-off panel (Andrea, 3 Dec 2026).
@@ -63,6 +65,23 @@ AVAILABLE_MODELS: list[dict] = [
         "expected_load_seconds": 240,
         # Model card (checked 3 Dec 2026), instruct (non-thinking) mode for general tasks: the same
         # settings as Qwen3.5-9B.
+        "request_defaults": {
+            "temperature": 0.7,
+            "top_p": 0.8,
+            "top_k": 20,
+            "presence_penalty": 1.5,
+            "chat_template_kwargs": {"enable_thinking": False},
+        },
+        "engine_kwargs": {"enable_prefix_caching": True},
+    },
+    {
+        "key": "qwen3.5-27b",
+        "name": "Qwen3.5-27B",
+        "hf_model_id": "Qwen/Qwen3.5-27B",
+        "description": "Larger Qwen3.5 (dense), the main larger reference (3 Dec 2026); evaluated untrained only.",
+        "size_gb": 54.0,
+        "expected_load_seconds": 600,
+        # Model card, instruct (non-thinking) mode: the same settings as Qwen3.5-9B.
         "request_defaults": {
             "temperature": 0.7,
             "top_p": 0.8,
