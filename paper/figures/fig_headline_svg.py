@@ -11,7 +11,11 @@ Data: paper/results/case_stats/{headline,curves,intervals}.csv, written by paper
      larger untrained models below; correct diagnoses printed at the right of each row.
   b  correct diagnoses against useless tests per case (tests the policy does not ask for), one point per model
      with its 95% intervals (cases resampled), the Qwen3.5-9B set-ups only (same size, so the set-up is the only
-     difference); up and to the left is better. Replaced the curve of right diagnoses
+     difference); up and to the left is better. Legend above the plot, only NeuroAgent-9B named in it: labels beside
+     the points covered the interval lines. Shaded: fewer correct diagnoses and more useless tests than NeuroAgent-9B
+     (multi-agent panel, imitation training, rules in the prompt, untrained). Paired tests (comparisons.csv, BH):
+     useless tests lower than untrained, rules and imitation training, not than the panel (p = 0.16); correct
+     diagnoses higher than imitation training and outcome run 2 only. The legend must not claim more. Replaced the curve of right diagnoses
      by share of required tests on 3 Dec (Andrea): there imitation training and the panel lie above NeuroAgent-9B.
 """
 
@@ -94,26 +98,39 @@ def draw_a():
     k.text((x0 + x1) / 2, bottom + 10 + S * 2.4, "Justified orders (% of the tests ordered)", anchor="middle")
 
 
-# label placement per point: (dx, dy, anchor) in units from the marker centre
-PLACE = {
-    "qwen-A": (20, -16, "start"), "qwen-panel": (10, -24, "end"), "qwen-sft": (-16, 8, "end"),
-    "qwen-rules": (0, -24, "middle"), "qwen-untrained": (0, 34, "middle"), "qwen-B1": (-24, 32, "middle"),
-    "qwen-B2": (0, 34, "middle"),
-}
 HOLLOW = {"qwen-rules", "qwen-B2"}
+A_TINT = "#E9F1F8"   # the region NeuroAgent-9B beats on both axes
 
 
 def draw_b():
-    k.panel(B_X, 0, B_W, H, "b", "Right diagnoses without useless tests")
+    k.panel(B_X, 0, B_W, H, "b", "Correct diagnoses against useless tests")
     cx, cy, cw, ch = inner(B_X, 0, B_W, H)
+    # legend: two columns of marker keys (the same colours as a)
+    lx0, ly = cx + 24, cy + 40
+    colw = (cw - 48) / 2
+    for n, (m, lab, col, _) in enumerate(SAME):
+        x = lx0 + (n % 2) * colw
+        y = ly + (n // 2) * (ROW + 4)
+        if m in HOLLOW:
+            k.marker(x + 12, y - S * 0.36, "circle", "#FFFFFF", r=9, stroke=col, sw=3)
+        else:
+            k.marker(x + 12, y - S * 0.36, "circle", col, r=12 if m == "qwen-A" else 9)
+        k.text(x + 32, y, lab, bold=m == "qwen-A")
+        assert x + 32 + k.width(lab, m == "qwen-A") < (x + colw - 16 if n % 2 == 0 else cx + cw - 12), lab
+    top = ly + ((len(SAME) + 1) // 2) * (ROW + 4)
     px0, px1 = cx + 110, cx + cw - 36
-    py0, py1 = cy + 48, cy + ch - 96
+    py0, py1 = top + 10, cy + ch - 96
     XMAX, YMIN = 5.0, 0.75
     X = lambda v: px0 + v / XMAX * (px1 - px0)
     Y = lambda v: py1 - (v - YMIN) / (1 - YMIN) * (py1 - py0)
     iv = {}
     for r in csv.DictReader(open(DATA / "intervals.csv")):
         iv[(r["model"], r["metric"])] = (float(r["mean"]), float(r["ci_low"]), float(r["ci_high"]))
+    pts = [(m, lab, col, m in HOLLOW) for m, lab, col, _ in SAME]   # same size only: the set-up is the difference
+    val = {m: (iv[(m, "unjustified_actions")], iv[(m, "diagnosis")]) for m, *_ in pts}
+    # shaded: fewer correct diagnoses and more useless tests than NeuroAgent-9B
+    (ax_, _, _), (ay_, _, _) = val["qwen-A"]
+    k.rect(X(ax_), Y(ay_), px1 - X(ax_), py1 - Y(ay_), A_TINT, rx=0)
     for v in (0.75, 0.8, 0.85, 0.9, 0.95, 1.0):
         k.line(px0, Y(v), px1, Y(v), stroke=GRID, sw=1.2)
         k.line(px0 - 10, Y(v), px0, Y(v))
@@ -125,33 +142,41 @@ def draw_b():
     k.line(px0, py0, px0, py1)
     k.text((px0 + px1) / 2, py1 + 10 + S * 2.4, "Useless tests per case (the policy does not ask for them)", anchor="middle")
     k.text(cx + 30, (py0 + py1) / 2, "Correct diagnoses (%)", anchor="middle", rotate=-90)
-    k.text(px1 - 8, py0 + 6 + S * 0.72, "better", anchor="end", fill=MUTED)
-    pts = [(m, lab, col, m in HOLLOW) for m, lab, col, _ in SAME]   # same size only: the set-up is the difference
-    boxes = []
+    # "better" points up and to the left
+    bx, by = px0 + 18, py0 + 4
+    k.out.append(f'<path d="M{bx + 34},{by + 30} L{bx + 4},{by + 4} M{bx + 4},{by + 18} V{by + 4} H{bx + 18}" '
+                 f'fill="none" stroke="{MUTED}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>')
+    k.text(bx + 42, by + 30 + S * 0.3, "better", fill=MUTED)
+    obstacles = [(bx - 4, by - 4, bx + 42 + k.width("better") + 4, by + 40)]
     for m, lab, col, hollow in pts:
-        (x, xl, xh), (y, yl, yh) = iv[(m, "unjustified_actions")], iv[(m, "diagnosis")]
+        (x, xl, xh), (y, yl, yh) = val[m]
         k.line(X(xl), Y(y), X(xh), Y(y), stroke=MUTED, sw=1.4)
         k.line(X(x), Y(yl), X(x), Y(yh), stroke=MUTED, sw=1.4)
-    for m, lab, col, hollow in reversed(pts):   # NeuroAgent-9B drawn last, on top
-        (x, _, _), (y, _, _) = iv[(m, "unjustified_actions")], iv[(m, "diagnosis")]
+        obstacles += [(X(xl), Y(y) - 4, X(xh), Y(y) + 4), (X(x) - 4, Y(yh), X(x) + 4, Y(yl))]
+        rr = 17 if m == "qwen-A" else 12
+        obstacles.append((X(x) - rr, Y(y) - rr, X(x) + rr, Y(y) + rr))
+    # the shaded region's note, bottom right inside the region
+    note = ["Worse on both axes"]
+    nw = max(k.width(t) for t in note)
+    nb = (X(ax_) + 12, py1 - 12 - S * 0.95 - (len(note) - 1) * ROW, X(ax_) + 12 + nw, py1 - 12)
+    assert not any(not (nb[2] < o[0] or o[2] < nb[0] or nb[3] < o[1] or o[3] < nb[1]) for o in obstacles), (nb, [o for o in obstacles if not (nb[2] < o[0] or o[2] < nb[0] or nb[3] < o[1] or o[3] < nb[1])])
+    for n, t in enumerate(note):
+        k.text(nb[0], nb[3] - S * 0.22 - (len(note) - 1 - n) * ROW, t, fill=MUTED)
+    obstacles.append(nb)
+    # only NeuroAgent-9B is named in the plot, left of its point (the side with no other data)
+    (x, xl, _), (y, _, _) = val["qwen-A"]
+    lab = "NeuroAgent-9B"
+    box = (X(xl) - 10 - k.width(lab, True), Y(y) - S * 0.62, X(xl) - 10, Y(y) + S * 0.33)
+    assert box[0] > px0 + 60, box
+    assert not any(not (box[2] < o[0] or o[2] < box[0] or box[3] < o[1] or o[3] < box[1]) for o in obstacles), lab
+    k.text(box[2], Y(y) + S * 0.36, lab, bold=True, anchor="end")
+    for m, lab, col, hollow in reversed(pts):        # NeuroAgent-9B drawn last, on top
+        (x, _, _), (y, _, _) = val[m]
         big = m == "qwen-A"
-        shape = "square" if col == BLACK else "circle"
         if hollow:
-            k.marker(X(x), Y(y), shape, "#FFFFFF", r=10, stroke=col, sw=3)
+            k.marker(X(x), Y(y), "circle", "#FFFFFF", r=10, stroke=col, sw=3)
         else:
-            k.marker(X(x), Y(y), shape, col, r=15 if big else 10)
-        dx_, dy_, anc = PLACE[m]
-        tx, ty = X(x) + dx_, Y(y) + dy_ + S * 0.36
-        w = k.width(lab, big)
-        x0 = tx if anc == "start" else tx - w if anc == "end" else tx - w / 2
-        k.rect(x0 - 3, ty - S * 0.78, w + 6, S * 1.0, "#FFFFFF", rx=3)   # clears the interval lines under the label
-        k.text(tx, ty, lab, anchor=anc, bold=big)
-        boxes.append((lab, x0, ty - S * 0.75, x0 + w, ty + S * 0.2))
-        assert px0 < x0 and x0 + w < px1 + 30, lab
-    for a in range(len(boxes)):
-        for b in range(a + 1, len(boxes)):
-            A, B = boxes[a], boxes[b]
-            assert A[3] < B[1] or B[3] < A[1] or A[4] < B[2] or B[4] < A[2], (A[0], B[0])
+            k.marker(X(x), Y(y), "circle", col, r=15 if big else 10)
 
 
 draw_a()
