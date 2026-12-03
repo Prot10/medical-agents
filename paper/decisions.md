@@ -329,3 +329,12 @@ Both, with different roles.
   Sampling from the model card: temperature 1.0, top_p 1.0. Served on the RTX in MXFP4 with vLLM's harmony parsers.
 - Queued after the no-list test and before the Extended Data Fig. 4 trainings
   (`scripts/training/gptoss_baselines_rtx_20261203.sh`); a two-case smoke run gates it.
+
+## Rules and panel are a Qwen-only ablation (3 Dec 2026, Andrea)
+
+- Rules in the prompt and the multi-agent panel are an ablation of the Qwen models only (Qwen3.5-9B, Qwen3.8-27B).
+  Every other model (Gemma 4 E4B, Granite 4.1 8B, Gemma 4 31B, Granite 4.1 30B, Llama 3.3 70B, gpt-oss-120b) runs the
+  standard set-up only: untrained, the policy prompt. This overrides the three set-ups of the gpt-oss-120b entry above.
+- On MIMIC, Gemma 4 31B, Granite 4.1 30B and Llama 3.3 70B now run the standard set-up only
+  (`scripts/training/mimic_baselines_rest_rtx_20261203.sh`). Their rules and panel runs on the test split already
+  exist (26-30 Nov); they are kept on EOS but not reported.
