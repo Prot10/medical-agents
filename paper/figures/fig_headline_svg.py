@@ -9,9 +9,10 @@ Data: paper/results/case_stats/{headline,curves,intervals}.csv, written by paper
 
   a  justified orders, one bar per model with its 95% interval (cases resampled), Qwen3.5-9B set-ups at the top,
      larger untrained models below; correct diagnoses printed at the right of each row.
-  b  right diagnosis with at least x% of the required tests, x from 0 to 100, the Qwen3.5-9B set-ups only (same
-     size, so the reward is the only difference with the untrained model). At x = 0 each line starts at its
-     share of correct diagnoses.
+  b  correct diagnoses against useless tests per case (tests the policy does not ask for), one point per model
+     with its 95% intervals (cases resampled), the Qwen3.5-9B set-ups only (same size, so the set-up is the only
+     difference); up and to the left is better. Replaced the curve of right diagnoses
+     by share of required tests on 3 Dec (Andrea): there imitation training and the panel lie above NeuroAgent-9B.
 """
 
 from __future__ import annotations
@@ -93,40 +94,64 @@ def draw_a():
     k.text((x0 + x1) / 2, bottom + 10 + S * 2.4, "Justified orders (% of the tests ordered)", anchor="middle")
 
 
+# label placement per point: (dx, dy, anchor) in units from the marker centre
+PLACE = {
+    "qwen-A": (20, -16, "start"), "qwen-panel": (10, -24, "end"), "qwen-sft": (-16, 8, "end"),
+    "qwen-rules": (0, -24, "middle"), "qwen-untrained": (0, 34, "middle"), "qwen-B1": (-24, 32, "middle"),
+    "qwen-B2": (0, 34, "middle"),
+}
+HOLLOW = {"qwen-rules", "qwen-B2"}
+
+
 def draw_b():
-    k.panel(B_X, 0, B_W, H, "b", "Right diagnosis with a complete work-up")
+    k.panel(B_X, 0, B_W, H, "b", "Right diagnoses without useless tests")
     cx, cy, cw, ch = inner(B_X, 0, B_W, H)
-    # legend: two columns of line keys
-    lx0, ly = cx + 24, cy + 40
-    colw = (cw - 48) / 2
-    for i, (m, lab, col, dash) in enumerate(SAME):
-        x = lx0 + (i % 2) * colw
-        y = ly + (i // 2) * (ROW + 4)
-        k.line(x, y - S * 0.36, x + 40, y - S * 0.36, stroke=col, sw=4.5 if m == "qwen-A" else 3, dash=dash, cap="round")
-        k.text(x + 50, y, lab, bold=m == "qwen-A")
-        assert x + 50 + k.width(lab, m == "qwen-A") < (x + colw - 16 if i % 2 == 0 else cx + cw - 12), lab
-    px0, px1 = cx + 110, cx + cw - 40
-    py0 = ly + ((len(SAME) + 1) // 2) * (ROW + 4) + 20
-    py1 = cy + ch - 96
-    X = lambda t: px0 + t * (px1 - px0)
-    Y = lambda v: py1 - v * (py1 - py0)
-    for v in (0, 0.25, 0.5, 0.75, 1.0):
+    px0, px1 = cx + 110, cx + cw - 36
+    py0, py1 = cy + 48, cy + ch - 96
+    XMAX, YMIN = 5.0, 0.75
+    X = lambda v: px0 + v / XMAX * (px1 - px0)
+    Y = lambda v: py1 - (v - YMIN) / (1 - YMIN) * (py1 - py0)
+    iv = {}
+    for r in csv.DictReader(open(DATA / "intervals.csv")):
+        iv[(r["model"], r["metric"])] = (float(r["mean"]), float(r["ci_low"]), float(r["ci_high"]))
+    for v in (0.75, 0.8, 0.85, 0.9, 0.95, 1.0):
         k.line(px0, Y(v), px1, Y(v), stroke=GRID, sw=1.2)
         k.line(px0 - 10, Y(v), px0, Y(v))
         k.text(px0 - 16, Y(v) + S * 0.36, f"{100 * v:.0f}", anchor="end")
-    for t in (0, 0.25, 0.5, 0.75, 1.0):
+    for t in range(6):
         k.line(X(t), py1, X(t), py1 + 10)
-        k.text(X(t), py1 + 10 + S * 1.05, f"{100 * t:.0f}", anchor="middle")
+        k.text(X(t), py1 + 10 + S * 1.05, str(t), anchor="middle")
     k.line(px0, py1, px1, py1)
     k.line(px0, py0, px0, py1)
-    k.text((px0 + px1) / 2, py1 + 10 + S * 2.4, "At least this share of the required tests (%)", anchor="middle")
-    k.text(cx + 30, (py0 + py1) / 2, "Cases, right diagnosis (%)", anchor="middle", rotate=-90)
-    for m, lab, col, dash in reversed(SAME):         # the trained model drawn last, on top
-        pts = curves[m]
-        d = " ".join(f"{'M' if i == 0 else 'L'}{X(t):.1f},{Y(v):.1f}" for i, (t, v) in enumerate(pts))
-        dd = f' stroke-dasharray="{dash}"' if dash else ""
-        sw = 4.5 if m == "qwen-A" else 3
-        k.out.append(f'<path d="{d}" fill="none" stroke="{col}" stroke-width="{sw}" stroke-linejoin="round"{dd}/>')
+    k.text((px0 + px1) / 2, py1 + 10 + S * 2.4, "Useless tests per case (the policy does not ask for them)", anchor="middle")
+    k.text(cx + 30, (py0 + py1) / 2, "Correct diagnoses (%)", anchor="middle", rotate=-90)
+    k.text(px1 - 8, py0 + 6 + S * 0.72, "better", anchor="end", fill=MUTED)
+    pts = [(m, lab, col, m in HOLLOW) for m, lab, col, _ in SAME]   # same size only: the set-up is the difference
+    boxes = []
+    for m, lab, col, hollow in pts:
+        (x, xl, xh), (y, yl, yh) = iv[(m, "unjustified_actions")], iv[(m, "diagnosis")]
+        k.line(X(xl), Y(y), X(xh), Y(y), stroke=MUTED, sw=1.4)
+        k.line(X(x), Y(yl), X(x), Y(yh), stroke=MUTED, sw=1.4)
+    for m, lab, col, hollow in reversed(pts):   # NeuroAgent-9B drawn last, on top
+        (x, _, _), (y, _, _) = iv[(m, "unjustified_actions")], iv[(m, "diagnosis")]
+        big = m == "qwen-A"
+        shape = "square" if col == BLACK else "circle"
+        if hollow:
+            k.marker(X(x), Y(y), shape, "#FFFFFF", r=10, stroke=col, sw=3)
+        else:
+            k.marker(X(x), Y(y), shape, col, r=15 if big else 10)
+        dx_, dy_, anc = PLACE[m]
+        tx, ty = X(x) + dx_, Y(y) + dy_ + S * 0.36
+        w = k.width(lab, big)
+        x0 = tx if anc == "start" else tx - w if anc == "end" else tx - w / 2
+        k.rect(x0 - 3, ty - S * 0.78, w + 6, S * 1.0, "#FFFFFF", rx=3)   # clears the interval lines under the label
+        k.text(tx, ty, lab, anchor=anc, bold=big)
+        boxes.append((lab, x0, ty - S * 0.75, x0 + w, ty + S * 0.2))
+        assert px0 < x0 and x0 + w < px1 + 30, lab
+    for a in range(len(boxes)):
+        for b in range(a + 1, len(boxes)):
+            A, B = boxes[a], boxes[b]
+            assert A[3] < B[1] or B[3] < A[1] or A[4] < B[2] or B[4] < A[2], (A[0], B[0])
 
 
 draw_a()
