@@ -40,7 +40,7 @@ from .context import format_patient_info
 
 REQUEST_TEST_NAME = "request_test"
 TRANSLATION_NAMESPACE = "free_order.translation"
-PROMPT_VERSION = "free-order-v6"  # 2 Dec 2026: no panel or partial-order mapping
+PROMPT_VERSION = "free-order-v7"  # 2 Dec 2026: no protocol from an indication, focus is not a second study, one method per antibody
 
 # Kinds of translated order. Only ``mapped`` and ``off_catalogue`` are placed and priced.
 MAPPED = "mapped"
@@ -86,12 +86,17 @@ kind is one of:
   panel. Set an argument only when the order names that value or its exact equivalent
   ("continuous EEG" is the continuous ICU recording); leave out every optional argument the
   order does not name, even when the catalogue offers several values (the hospital's default
-  applies). Set clinical_context to the order text. Several tests that are one catalogue call
+  applies). An indication or a suspected disease never names a value: "to look for demyelinating
+  lesions" does not name the MS protocol; set a protocol only when the order names that protocol. Set clinical_context to the order text. Several tests that are one catalogue call
   (for example several lab panels) are one mapped call. An order for a catalogue procedure that
   adds a purpose, volume or technique the catalogue does not model is still that procedure (a
   large-volume lumbar puncture or CSF tap test is a lumbar puncture); the detail stays in
-  clinical_context. One assay that the catalogue splits into subtypes maps to all of them (VGCC
-  antibodies are the P/Q- and N-type assays). A step the order makes conditional ("if negative,
+  clinical_context. Sequences, views, an area of focus or the coverage of an adjacent structure
+  within the same study (the orbits, optic nerves or internal auditory canals in a brain MRI) are
+  details of that one study, not a second study. One assay that the catalogue splits into subtypes
+  maps to all of them (VGCC antibodies are the P/Q- and N-type assays); one antibody that the
+  catalogue lists by two methods (a plain entry and a cell-based one) maps only to the method the
+  order names, and to the plain entry when the order names no method. A step the order makes conditional ("if negative,
   MRI"; "CSF if a lumbar puncture is done") is not part of the order: map the unconditional
   test. Before calling an order off_catalogue, look in every enum of every catalogue function
   for the same test under a synonym or abbreviation; a related, broader or different test is
