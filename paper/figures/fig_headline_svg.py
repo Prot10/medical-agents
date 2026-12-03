@@ -1,4 +1,5 @@
-"""Headline figure draft (3 Dec 2026, Andrea): the share of ordered tests that the physicians' policy justifies, and
+"""Headline figure draft (3 Dec 2026, Andrea). NeuroAgent-9B is our model: Qwen3.5-9B trained with the policy reward,
+0.06 per useless test (name chosen by Andrea, 3 Dec). Shows the share of ordered tests that the physicians' policy justifies, and
 how many cases reach the right diagnosis with a given share of the required tests. Real data, NeuroBench test split
 (119 cases x 3 seeds), draft policies (not reportable until physician approval). Awaiting Andrea's approval; where it
 goes (Fig. 3 or Fig. 6) is still to decide.
@@ -31,13 +32,13 @@ for r in csv.DictReader(open(DATA / "curves.csv")):
 SFT = "#5A6068"   # imitation training: dark grey, distinct from the black of the larger models
 # (key in case_stats, label, colour, dash)
 SAME = [
-    ("qwen-A", "Trained on required tests", MODEL_A, None),
+    ("qwen-A", "NeuroAgent-9B", MODEL_A, None),
     ("qwen-panel", "Multi-agent panel", SKY, None),
     ("qwen-sft", "Imitation training", SFT, "3 5"),
     ("qwen-rules", "Rules in the prompt", BASE, "10 6"),
     ("qwen-untrained", "Untrained", BASE, None),
-    ("qwen-B1", "Diagnosis and cost, run 1", MODEL_B, None),
-    ("qwen-B2", "Diagnosis and cost, run 2", MODEL_B, "10 6"),
+    ("qwen-B1", "Outcome reward, run 1", MODEL_B, None),
+    ("qwen-B2", "Outcome reward, run 2", MODEL_B, "10 6"),
 ]
 LARGE = [("qwen3.8-27b", "Qwen3.8-27B"), ("gemma-31b", "Gemma 4 31B"), ("granite-30b", "Granite 4.1 30B"),
          ("llama-70b", "Llama 3.3 70B (FP8)")]
@@ -103,7 +104,7 @@ def draw_b():
         y = ly + (i // 2) * (ROW + 4)
         k.line(x, y - S * 0.36, x + 40, y - S * 0.36, stroke=col, sw=4.5 if m == "qwen-A" else 3, dash=dash, cap="round")
         k.text(x + 50, y, lab, bold=m == "qwen-A")
-        assert x + 50 + k.width(lab, m == "qwen-A") < cx + cw - 12 - (0 if i % 2 else colw - colw), lab
+        assert x + 50 + k.width(lab, m == "qwen-A") < (x + colw - 16 if i % 2 == 0 else cx + cw - 12), lab
     px0, px1 = cx + 110, cx + cw - 40
     py0 = ly + ((len(SAME) + 1) // 2) * (ROW + 4) + 20
     py1 = cy + ch - 96

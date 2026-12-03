@@ -99,8 +99,8 @@ Palette (17 Nov), the same in every figure — Okabe-Ito, colour-blind safe (Won
 
 | Role | Colour |
 |---|---|
-| Model A (rewarded on the work-up) | blue `#0072B2` |
-| Model B (rewarded on diagnosis + cost) | orange `#E69F00` |
+| NeuroAgent-9B (policy reward, rewarded on the work-up) | blue `#0072B2` |
+| Outcome reward (rewarded on diagnosis + cost) | orange `#E69F00` |
 | Base (untrained) | grey `#999999` |
 | Physicians / policy | pink `#CC79A7` |
 | Correct ✓ | green `#009E73` |
@@ -309,8 +309,13 @@ Both, with different roles.
 
 ## Headline measure and statistics (3 Dec 2026, Andrea)
 - **Headline measure, beside correct diagnoses: justified orders**, the share of the tests a model orders that the physicians' policy justifies (a required or recommended criterion of the case). Pooled over episodes; 95% interval by resampling cases; paired Wilcoxon on per-case shares. Code `paper/results/case_stats.py`, numbers `paper/results/case_stats/headline.csv`.
-- Test split (119 × 3, draft policies): Qwen3.5-9B trained on the required tests 38% (34–42), untrained 19%, trained on diagnosis and cost 14% and 13%, rules in the prompt 20%, imitation training 32%, multi-agent panel 32%; larger untrained models: Qwen3.8-27B 44%, Gemma 4 31B 34%, Granite 4.1 30B 27%, Llama 3.3 70B 27%. Correct diagnoses: 96% for the trained model, the highest of all models.
+- Test split (119 × 3, draft policies): NeuroAgent-9B 38% (34–42), untrained Qwen3.5-9B 19%, outcome reward 14% and 13%, rules in the prompt 20%, imitation training 32%, multi-agent panel 32%; larger untrained models: Qwen3.8-27B 44%, Gemma 4 31B 34%, Granite 4.1 30B 27%, Llama 3.3 70B 27%. Correct diagnoses: 96% for NeuroAgent-9B, the highest of all models.
 - How to say it: "same or more correct diagnoses, twice the justified tests"; against size, "a 9B model reaches models three times larger" (Qwen3.8-27B is slightly ahead on justified orders). Every other measure stays in the tables.
-- Draft figure `paper/figures/fig_headline_svg.py` → `fig-headline.pdf` (a: justified orders per model; b: right diagnosis with at least x% of the required tests, Qwen3.5-9B set-ups). In b, imitation training lies above the trained model from 25% of the required tests (it orders more of them but gets 83% of diagnoses right), and the multi-agent panel from about 55%. Awaiting approval; placement (Fig. 3 or Fig. 6) to decide.
+- Draft figure `paper/figures/fig_headline_svg.py` → `fig-headline.pdf` (a: justified orders per model; b: right diagnosis with at least x% of the required tests, Qwen3.5-9B set-ups). In b, imitation training lies above NeuroAgent-9B from 25% of the required tests (it orders more of them but gets 83% of diagnoses right), and the multi-agent panel from about 55%. Awaiting approval; placement (Fig. 3 or Fig. 6) to decide.
 - Fig. 2b: the class bars are replaced by the same curve for the untrained models (no single threshold: almost no episode orders every required test, so "complete" was empty). To draw.
 - Paired tests as in the plan of 18 Nov: Wilcoxon signed-rank, McNemar for correct diagnoses (a case is right if right in at least 2 of its 3 seeds), Benjamini-Hochberg over each figure's comparisons. Run once every row has its first number.
+
+## Names (3 Dec 2026, Andrea)
+- **NeuroAgent-9B** is our model: Qwen3.5-9B trained with the policy reward, 0.06 per useless test, seed 1, checkpoint 350 (called "A" or "policy reward" in the notes above). "NeuroAgent" names the method; the models it trains are NeuroAgent-<model> (NeuroAgent-Gemma-E4B, NeuroAgent-Granite-8B, NeuroAgent-4B for Extended Data Fig. 4). NeuroBench is the benchmark.
+- The comparison model keeps a descriptive name: **outcome reward** (Qwen3.5-9B trained on the right diagnosis and a low cost; "B" above), runs 1 and 2.
+- Every figure, table and the live page use these names; "A" and "B" are not used any more. Fig. 1 still shows an episode of the 0.03 training: to replace with a NeuroAgent-9B episode.

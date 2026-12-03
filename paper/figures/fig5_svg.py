@@ -36,7 +36,7 @@ Y2 = R1 + k.GAP
 ROW_H = 62
 
 SERIES = [("base", "Untrained", BASE), ("outcome", "Outcome reward", MODEL_B),
-          ("policy", "Policy reward", MODEL_A)]
+          ("policy", "NeuroAgent-9B", MODEL_A)]
 
 
 def inner(x, y, w, h):

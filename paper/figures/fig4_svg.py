@@ -112,7 +112,7 @@ def draw_a():
 # ------------------------------------------------------------------ b  blind rating of each model
 # (agent, colour, mean rating, lo, hi) -- INVENTED; all rated work-ups, whatever the diagnosis
 CLASSES = [("Untrained", BASE, 2.9, 2.6, 3.2), ("Multi-agent panel", BASE, 3.2, 2.9, 3.5),
-           ("Outcome reward", MODEL_B, 2.6, 2.3, 2.9), ("Policy reward", MODEL_A, 3.9, 3.6, 4.2)]
+           ("Outcome reward", MODEL_B, 2.6, 2.3, 2.9), ("NeuroAgent-9B", MODEL_A, 3.9, 3.6, 4.2)]
 
 
 def draw_b():
@@ -144,7 +144,7 @@ def draw_b():
 
 # ------------------------------------------------------------------ c  models against the neurologists
 SERIES = [("phys", "Neurologists", PHYS), ("base", "Untrained", BASE), ("outcome", "Outcome reward", MODEL_B),
-          ("policy", "Policy reward", MODEL_A)]
+          ("policy", "NeuroAgent-9B", MODEL_A)]
 # (title, range, ticks, {series: (mean, lo, hi) or None}) -- INVENTED; None: not defined for that series
 MEASURES = [
     ("Agrees on the diagnosis (%)", (0, 100), (0, 50, 100),

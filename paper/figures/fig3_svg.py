@@ -43,7 +43,7 @@ XX = "xx"   # printed in place of every number until the real runs exist
 
 # the three models, in the order they are drawn everywhere
 SERIES = [("base", "Untrained", BASE), ("outcome", "Outcome reward", MODEL_B),
-          ("policy", "Policy reward", MODEL_A)]
+          ("policy", "NeuroAgent-9B", MODEL_A)]
 COL = {key: col for key, _, col in SERIES}
 # panel b adds the control that answers "the outcome reward is a straw man": the same outcome reward
 # without its cost term (critical review, 18 Nov), drawn as an open orange circle

@@ -19,6 +19,8 @@ as the better score, and the two rewards are compared in Fig. 3.
 
 Panel b is a real episode: the agent (Qwen3.5-9B RL-trained with the policy reward v3, seed 1,
 checkpoint 300, validation seed 1) on SYNC-CARD-RS03, a validation case it never trained on.
+That model is the 0.03-per-useless-test training, not NeuroAgent-9B (0.06, checkpoint 350, the paper's model since
+2 Dec): the episode is to be replaced by one of NeuroAgent-9B, and only then the pill renamed (3 Dec 2026).
 Every step is shown. Each "Reason" is the `clinical_context` the model wrote in that call, quoted
 with ellipses only; the drug check has no such field, so it shows none. Answers are shortened
 from the served reports. The model runs with thinking off (thinking test, 17 Nov).

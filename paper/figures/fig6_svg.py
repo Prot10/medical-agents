@@ -42,7 +42,7 @@ ROWS_A = [
     ("Rules in the prompt", "circle", BASE, [(88, 84, 92), (52, 48, 56), (52, 48, 56), (62, 57, 67)]),
     ("Supervised fine-tuning", "circle", BASE, [(87, 83, 91), (60, 56, 64), (58, 54, 62), (55, 50, 60)]),
     ("Multi-agent panel", "circle", BASE, [(90, 86, 94), (58, 54, 62), (55, 51, 59), (240, 222, 258)]),
-    ("Policy reward", "circle", MODEL_A, [(91, 87, 95), (80, 76, 84), (74, 70, 78), (95, 88, 102)]),
+    ("NeuroAgent-9B", "circle", MODEL_A, [(91, 87, 95), (80, 76, 84), (74, 70, 78), (95, 88, 102)]),
 ]
 ROWS_B = [
     ("Untrained", "square", BLACK, [(91, 87, 95), (64, 60, 68), (60, 56, 64), (70, 64, 76)]),
