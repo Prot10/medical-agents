@@ -1,4 +1,5 @@
-"""Figure 1 as a hand-laid SVG (17 Nov 2026); revised after the two critical reviews of 18 Nov 2026, awaiting approval.
+"""Figure 1 as a hand-laid SVG (17 Nov 2026); revised after the two critical reviews of 18 Nov 2026;
+approved by Andrea on 3 Dec 2026 with the NeuroAgent-9B episode.
 
 Run:  uv run --no-project --with pillow python paper/figures/fig1_svg.py
 PDF:  paper/figures/fig1_pdf.sh (builds the SVG, prints it with headless Chrome: TrueType
