@@ -12,6 +12,7 @@ thinking on, Qwen3.5-9B spent its whole 4096-token budget without emitting a too
 vLLM 0.23), so both run with thinking disabled and the ReAct profile is the only rationale
 condition. Granite 4.1 has no thinking switch and its card no sampling advice; it runs greedy
 (checked against every card on 2 Dec 2026, see each entry).
+Qwen3.5-4B is a smaller sibling trained for Extended Data Fig. 4 (Andrea, 3 Dec 2026).
 Runs are replicated over seeds (`benchmark --seed`).
 """
 
@@ -48,6 +49,24 @@ AVAILABLE_MODELS: list[dict] = [
         # Prefix cache on, MTP off: re-prefilling the transcript every turn is what costs, and MTP
         # adds no throughput with the cache on. On vLLM 0.23 the two together moved logprobs well
         # past the batching noise floor (2 Nov 2026); 0.32 does not, vllm#53912 is still open.
+        "engine_kwargs": {"enable_prefix_caching": True},
+    },
+    {
+        "key": "qwen3.5-4b",
+        "name": "Qwen3.5-4B",
+        "hf_model_id": "Qwen/Qwen3.5-4B",
+        "description": "Smaller Qwen3.5 (Extended Data Fig. 4: training on other models, 3 Dec 2026).",
+        "size_gb": 9.0,
+        "expected_load_seconds": 240,
+        # Model card (checked 3 Dec 2026), instruct (non-thinking) mode for general tasks: the same
+        # settings as Qwen3.5-9B.
+        "request_defaults": {
+            "temperature": 0.7,
+            "top_p": 0.8,
+            "top_k": 20,
+            "presence_penalty": 1.5,
+            "chat_template_kwargs": {"enable_thinking": False},
+        },
         "engine_kwargs": {"enable_prefix_caching": True},
     },
     {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Serve one preregistered benchmark model with vLLM.
-# Usage: ./serve_model.sh [qwen3.5-9b|qwen3.8-27b|granite-4.1-8b|gemma-4-e4b|gemma-4-31b|granite-4.1-30b|llama-3.3-70b] [port]
+# Usage: ./serve_model.sh [qwen3.5-9b|qwen3.5-4b|qwen3.8-27b|granite-4.1-8b|gemma-4-e4b|gemma-4-31b|granite-4.1-30b|llama-3.3-70b] [port]
 # qwen3.8-27b, gemma-4-31b, granite-4.1-30b and llama-3.3-70b (FP8) need the RTX PRO 6000; they do not fit an A100-40GB.
 #
 # Environment:
@@ -73,6 +73,15 @@ case "$MODEL" in
       --enable-auto-tool-choice \
       --tool-call-parser qwen3_coder
     ;;
+  qwen3.5-4b)
+    # Smaller sibling of Qwen3.5-9B (Extended Data Fig. 4): same template and tool-call syntax.
+    "${VLLM[@]}" \
+      --model Qwen/Qwen3.5-4B \
+      "${COMMON_FLAGS[@]}" \
+      --language-model-only \
+      --enable-auto-tool-choice \
+      --tool-call-parser qwen3_coder
+    ;;
   qwen3.8-27b)
     # Same family, template and tool-call syntax as Qwen3.5-9B.
     "${VLLM[@]}" \
@@ -122,7 +131,7 @@ case "$MODEL" in
     ;;
   *)
     echo "Unknown model: $MODEL" >&2
-    echo "Supported: qwen3.5-9b, qwen3.8-27b, granite-4.1-8b, gemma-4-e4b, gemma-4-31b, granite-4.1-30b, llama-3.3-70b" >&2
+    echo "Supported: qwen3.5-9b, qwen3.5-4b, qwen3.8-27b, granite-4.1-8b, gemma-4-e4b, gemma-4-31b, granite-4.1-30b, llama-3.3-70b" >&2
     exit 1
     ;;
 esac

@@ -108,7 +108,7 @@ _SAMPLING_METRICS = (
     "sampling/importance_sampling_ratio/min", "sampling/importance_sampling_ratio/mean", "sampling/importance_sampling_ratio/max",
 )
 
-TOOL_PARSERS = {"qwen3.5-9b": "qwen3_coder", "granite-4.1-8b": "granite4", "gemma-4-e4b": "gemma4"}
+TOOL_PARSERS = {"qwen3.5-9b": "qwen3_coder", "qwen3.5-4b": "qwen3_coder", "granite-4.1-8b": "granite4", "gemma-4-e4b": "gemma4"}
 REWARD_COMPONENTS = (
     "diagnosis", "required_action_coverage", "required_action_coverage_exact", "tool_accuracy", "safety", "stopping",
 )
