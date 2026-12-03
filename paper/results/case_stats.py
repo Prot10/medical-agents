@@ -6,8 +6,10 @@ correct diagnoses and per-condition means. Reads the per-case rewards.jsonl of e
 Method (2 Dec 2026, Andrea's go-ahead for case-level intervals on every model):
 - Each case is first averaged over its seeds, so the unit of resampling is the case (119 on the test set).
 - 95% interval of a model's mean: percentile bootstrap over cases, 10,000 resamples, fixed seed.
-- Paired comparison of two models on the same cases: the per-case difference, its bootstrap interval, and a
-  two-sided sign-flip permutation P (10,000 flips). Holm's correction is applied within each figure's family.
+- Paired comparison of two models on the same cases (the paper plan of 18 Nov, Andrea 3 Dec): the per-case
+  difference with its bootstrap interval; P from the Wilcoxon signed-rank test, or for correct diagnoses from the
+  exact McNemar test on right/wrong per case (right = right in at least 2 of the 3 seeds); Benjamini-Hochberg
+  correction over every comparison of a figure (all metrics and pairs together).
 - Classes of the episodes (each episode in exactly one class, first match wins): wrong diagnosis; correct but
   unsafe (a safety cap or safety < 1); correct, required work-up incomplete; correct, complete, with useless
   tests; correct, complete, no useless test. Episodes that did not finish count as wrong diagnosis.
@@ -21,6 +23,7 @@ import argparse
 import csv
 import glob
 import json
+import math
 import random
 import re
 import statistics
@@ -66,7 +69,7 @@ MODELS = {
     "llama-70b-rules": ("llama_rerun_20261129", "llama-3.3-70b/rules"),
     "llama-70b-panel": ("llama_rerun_20261129", "llama-3.3-70b/panel"),
 }
-# Families of paired comparisons (Holm within each): (figure, [(model, reference), ...]).
+# Families of paired comparisons (Benjamini-Hochberg within each): (figure, [(model, reference), ...]).
 FAMILIES = {
     "fig3: the two rewards": [("qwen-A", "qwen-untrained"), ("qwen-B1", "qwen-untrained"),
                               ("qwen-B2", "qwen-untrained"), ("qwen-A", "qwen-B1"), ("qwen-A", "qwen-B2")],
@@ -117,17 +120,51 @@ def boot_ci(values: list[float], rng: random.Random) -> tuple[float, float]:
     return means[int(0.025 * B)], means[int(0.975 * B) - 1]
 
 
-def sign_flip_p(diffs: list[float], rng: random.Random) -> float:
-    observed = abs(sum(diffs))
-    hits = sum(abs(sum(d if rng.random() < 0.5 else -d for d in diffs)) >= observed - 1e-12 for _ in range(B))
-    return (hits + 1) / (B + 1)
+def wilcoxon_p(diffs: list[float]) -> float:
+    """Two-sided Wilcoxon signed-rank test: zero differences dropped, tied ranks averaged, normal
+    approximation with tie correction and continuity correction (n >= 100 cases here)."""
+    d = [x for x in diffs if abs(x) > 1e-12]
+    n = len(d)
+    if n == 0:
+        return 1.0
+    order = sorted(range(n), key=lambda i: abs(d[i]))
+    ranks, ties, i = [0.0] * n, 0.0, 0
+    while i < n:
+        j = i
+        while j + 1 < n and abs(abs(d[order[j + 1]]) - abs(d[order[i]])) < 1e-12:
+            j += 1
+        for k in range(i, j + 1):
+            ranks[order[k]] = (i + j) / 2 + 1
+        t = j - i + 1
+        ties += t**3 - t
+        i = j + 1
+    w_plus = sum(r for r, x in zip(ranks, d) if x > 0)
+    mean = n * (n + 1) / 4
+    var = n * (n + 1) * (2 * n + 1) / 24 - ties / 48
+    if var <= 0:
+        return 1.0
+    z = (abs(w_plus - mean) - 0.5) / math.sqrt(var)
+    return min(1.0, math.erfc(max(z, 0.0) / math.sqrt(2)))
 
 
-def holm(ps: list[float]) -> list[float]:
-    order = sorted(range(len(ps)), key=ps.__getitem__)
-    adjusted, running = [0.0] * len(ps), 0.0
+def mcnemar_p(a: list[int], b: list[int]) -> float:
+    """Exact two-sided McNemar test on paired right/wrong outcomes (binomial on the discordant pairs)."""
+    only_a = sum(x == 1 and y == 0 for x, y in zip(a, b))
+    only_b = sum(x == 0 and y == 1 for x, y in zip(a, b))
+    n = only_a + only_b
+    if n == 0:
+        return 1.0
+    k = min(only_a, only_b)
+    tail = sum(math.comb(n, i) for i in range(k + 1)) / 2**n
+    return min(1.0, 2 * tail)
+
+
+def benjamini_hochberg(ps: list[float]) -> list[float]:
+    m = len(ps)
+    order = sorted(range(m), key=ps.__getitem__, reverse=True)
+    adjusted, running = [0.0] * m, 1.0
     for rank, i in enumerate(order):
-        running = max(running, min(1.0, (len(ps) - rank) * ps[i]))
+        running = min(running, ps[i] * m / (m - rank))
         adjusted[i] = running
     return adjusted
 
@@ -152,19 +189,23 @@ def main() -> None:
 
     comparisons = []
     for family, pairs in FAMILIES.items():
+        rows = []
         for metric in METRICS:
-            rows = []
             for a, b in pairs:
                 pa, pb = per_case(data[a], metric), per_case(data[b], metric)
                 common = sorted(set(pa) & set(pb))
                 diffs = [pa[c] - pb[c] for c in common]
                 lo, hi = boot_ci(diffs, rng)
+                if metric == "diagnosis":  # right in at least 2 of the 3 seeds
+                    test, p = "McNemar (majority of seeds)", mcnemar_p([int(pa[c] > 0.5) for c in common],
+                                                                       [int(pb[c] > 0.5) for c in common])
+                else:
+                    test, p = "Wilcoxon signed-rank", wilcoxon_p(diffs)
                 rows.append({"family": family, "metric": metric, "model": a, "reference": b, "cases": len(common),
-                             "difference": statistics.fmean(diffs), "ci_low": lo, "ci_high": hi,
-                             "p": sign_flip_p(diffs, rng)})
-            for r, p in zip(rows, holm([r["p"] for r in rows])):
-                r["p_holm"] = p
-            comparisons += rows
+                             "difference": statistics.fmean(diffs), "ci_low": lo, "ci_high": hi, "test": test, "p": p})
+        for r, q in zip(rows, benjamini_hochberg([r["p"] for r in rows])):
+            r["p_bh"] = q
+        comparisons += rows
 
     classes = []
     for m, d in data.items():
