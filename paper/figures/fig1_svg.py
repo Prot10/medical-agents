@@ -17,11 +17,10 @@ physicians and policy, green tick = item met, grey cross = item missed. The outc
 episode left panel c in the second critical review of 18 Nov: 0.99 beside a policy score of 0.96 read
 as the better score, and the two rewards are compared in Fig. 3.
 
-Panel b is a real episode: the agent (Qwen3.5-9B RL-trained with the policy reward v3, seed 1,
-checkpoint 300, validation seed 1) on SYNC-CARD-RS03, a validation case it never trained on.
-That model is the 0.03-per-useless-test training, not NeuroAgent-9B (0.06, checkpoint 350, the paper's model since
-2 Dec): the episode is to be replaced by one of NeuroAgent-9B, and only then the pill renamed (3 Dec 2026).
-Every step is shown. Each "Reason" is the `clinical_context` the model wrote in that call, quoted
+Panel b is a real episode of NeuroAgent-9B (Qwen3.5-9B trained with the policy reward, 0.06 per useless test,
+seed 1, checkpoint 350), validation seed 0, on SYNC-CARD-RS01, a validation case it never trained on (3 Dec 2026).
+Chosen by hand as the clearest of its 29 validation episodes with the right diagnosis, every required test and no
+useless test (policy score 0.96, the highest). Every step is shown. Each "Reason" is the `clinical_context` the model wrote in that call, quoted
 with ellipses only; the drug check has no such field, so it shows none. Answers are shortened
 from the served reports. The model runs with thinking off (thinking test, 17 Nov).
 """
@@ -165,31 +164,31 @@ B_W = W - A_W - C_W - 2 * GAP
 AX, BX, CX = 0, A_W + GAP, A_W + GAP + B_W + GAP
 
 # ------------------------------------------------------------------ b  the episode
-CASE = ("72-year-old man with coronary artery disease after bypass surgery and mild aortic stenosis, "
-        "on atenolol. Sudden collapse at home, unresponsive for 15–20 s, no jerking. "
-        "Heart rate 35 /min.")
+CASE = ("38-year-old woman on escitalopram and cyclobenzaprine. Collapsed without a pulse during a "
+        "trigger-point injection; back after 60 s of CPR. Two near-faints on exertion in 3 months; "
+        "father died suddenly at 45. Heart rate 42 /min.")
 # (icon, test, arguments as ordered, reason = the model's clinical_context or None, answer)
 STEPS = [
     ("pulse", "12-lead ECG", None,
-     "“…Concern for bradycardia/conduction abnormality causing syncope.”",
-     "Complete AV block, escape 35 /min, wide QRS"),
-    ("monitor", "Cardiac monitoring", "telemetry",
-     "“…Requires urgent cardiology evaluation and consideration for pacemaker implantation.”",
-     "Block throughout 24 h, pauses up to 5.2 s"),
+     "“…cardiac arrest during trigger point injection, current HR 42 bpm…family history of sudden cardiac death…”",
+     "Complete AV block, escape 38 /min, QTc 492 ms"),
     ("echo", "Echocardiogram", "transthoracic",
-     "“…Evaluate valve severity, ventricular function…”",
-     "Ejection fraction 45%, mild aortic stenosis"),
-    ("flask", "Blood tests", "CMP, CBC, TSH, troponin…",
-     "“Evaluate electrolytes, renal function, cardiac enzymes…”",
-     "Potassium normal, creatinine 1.5 mg/dL, troponin I 0.05 ng/mL (mildly raised)"),
-    ("pill", "Drug check", "atenolol", None,
-     "Atenolol is contraindicated in complete heart block"),
+     "“…third-degree AV block on ECG, history of near-syncope episodes…”",
+     "Ejection fraction 58%, mild mitral prolapse"),
+    ("monitor", "Cardiac monitoring", "Holter 24 h",
+     "“…third-degree AV block, sudden cardiac arrest during procedure…”",
+     "Block throughout 24 h, pauses up to 3.8 s, no ventricular tachycardia"),
+    ("pill", "Drug check", "escitalopram", None,
+     "Escitalopram prolongs the QT interval; cyclobenzaprine adds to the risk"),
+    ("flask", "Blood tests", "BMP, CBC, CMP…",
+     "“…QTc prolongation, on escitalopram and cyclobenzaprine…”",
+     "All values normal, potassium 4.1 mEq/L"),
 ]
-FINAL_DX = "Complete heart block (third-degree AV block) with symptomatic syncope"
-FINAL_PLAN = "Hold atenolol; urgent cardiology for a permanent pacemaker; continue telemetry"
+FINAL_DX = "Third-degree atrioventricular block with cardiac arrest and syncope"
+FINAL_PLAN = "Permanent pacemaker; adjust escitalopram for the QT risk; genetic testing given the family history"
 STEP_R = 18
 # name of each report the hospital sends back, in step order
-REPORTS = ["ECG report", "Monitoring report", "Echo report", "Lab results", "Interaction check"]
+REPORTS = ["ECG report", "Echo report", "Monitoring report", "Interaction check", "Lab results"]
 NO_REASON = "This tool takes no reason"
 ANS_HEAD_T = "#E8ECF1"
 
@@ -209,7 +208,7 @@ def draw_b():
 
     # who talks to whom
     text(bx0, y + 15, "Agent", bold=True)
-    pill = "Qwen3.5-9B, trained on the policy reward"
+    pill = "NeuroAgent-9B (Qwen3.5-9B, policy reward)"
     px = bx0 + width("Agent", True) + 10
     rect(px, y - 10, width(pill) + 22, 32, A_T, rx=16)
     text(px + 11, y + 15, pill)
@@ -372,12 +371,13 @@ def draw_a(h):
 
 
 # ------------------------------------------------------------------ c  policy (right column)
-# Verdicts from ClinicalPolicyReward on this episode (scalar 0.965; recommended coverage 2/3)
-SECTIONS = [("Required", [("ok", "12-lead ECG, first"), ("ok", "Cardiac monitoring"),
-                          ("ok", "Echocardiogram")]),
-            ("Recommended", [("ok", "Bloods with troponin"), ("ok", "Medication review"),
-                             ("err", "Head CT after the fall")]),
-            ("Avoid", [("ok", "No EEG"), ("ok", "No brain MRI"), ("ok", "No tilt test")]),
+# Verdicts from ClinicalPolicyReward on this episode (scalar 0.960; recommended coverage 2/3; the ECG precedes
+# the echo and the monitoring, the policy's two soft sequence rules)
+SECTIONS = [("Required", [("ok", "12-lead ECG, first"), ("ok", "Echocardiogram"),
+                          ("ok", "Cardiac monitoring")]),
+            ("Recommended", [("ok", "Electrolytes, kidney"), ("ok", "Medication review"),
+                             ("err", "Cardiac MRI")]),
+            ("Avoid", [("ok", "No EEG"), ("ok", "No head CT"), ("ok", "No exercise test")]),
             ("Diagnosis", [("ok", "Complete heart block")]),
             # reward components of the same episode: unjustified_actions 0, stopping 1.0
             ("Also scored", [("ok", "No useless test"), ("ok", "Stops when done")])]
@@ -418,7 +418,7 @@ def draw_c(h, draw=True):
     rect(sx + 16, sy + 50, (sw_ - 32) * 0.96, 12, MODEL_A, rx=6)
     text(sx + 16, sy + 88, "one test missed", fill=MUTED)
     text(sx + 16, sy + 126, "Cost of the tests", fill=MUTED)   # total_cost_usd, Medicare rates
-    text(sx + sw_ - 16, sy + 126, "$524", anchor="end")
+    text(sx + sw_ - 16, sy + 126, "$533", anchor="end")
     return yy
 
 
