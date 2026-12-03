@@ -13,6 +13,9 @@ vLLM 0.23), so both run with thinking disabled and the ReAct profile is the only
 condition. Granite 4.1 has no thinking switch and its card no sampling advice; it runs greedy
 (checked against every card on 2 Dec 2026, see each entry).
 Qwen3.5-4B is a smaller sibling trained for Extended Data Fig. 4 (Andrea, 3 Dec 2026).
+gpt-oss-120b (OpenAI, Aug 2025, still the latest gpt-oss on 3 Dec 2026) is one more larger untrained
+reference (Andrea, 3 Dec 2026). Its reasoning cannot be switched off; it runs at the lowest effort,
+"low", the closest to the thinking-off panel (Andrea, 3 Dec 2026).
 Runs are replicated over seeds (`benchmark --seed`).
 """
 
@@ -149,6 +152,18 @@ AVAILABLE_MODELS: list[dict] = [
         # generation_config.json (0.6 / 0.9), the same defaults as Meta's reference generate() in
         # meta-llama/llama-models; the Llama 3.3 model card itself gives no sampling advice.
         "request_defaults": {"temperature": 0.6, "top_p": 0.9},
+    },
+    {
+        "key": "gpt-oss-120b",
+        "name": "gpt-oss-120b",
+        "hf_model_id": "openai/gpt-oss-120b",
+        "description": "OpenAI open-weight mixture of experts (117B total, 5.1B active, MXFP4); "
+        "untrained reference, evaluated only.",
+        "size_gb": 65.0,
+        "expected_load_seconds": 900,
+        # Model card / openai/gpt-oss README: temperature 1.0, top_p 1.0. Reasoning effort is a
+        # request field (low / medium / high, card default medium); "low" by Andrea's choice.
+        "request_defaults": {"temperature": 1.0, "top_p": 1.0, "reasoning_effort": "low"},
     },
 ]
 

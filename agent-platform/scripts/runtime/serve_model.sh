@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Serve one preregistered benchmark model with vLLM.
-# Usage: ./serve_model.sh [qwen3.5-9b|qwen3.5-4b|qwen3.8-27b|granite-4.1-8b|gemma-4-e4b|gemma-4-31b|granite-4.1-30b|llama-3.3-70b] [port]
-# qwen3.8-27b, gemma-4-31b, granite-4.1-30b and llama-3.3-70b (FP8) need the RTX PRO 6000; they do not fit an A100-40GB.
+# Usage: ./serve_model.sh [qwen3.5-9b|qwen3.5-4b|qwen3.8-27b|granite-4.1-8b|gemma-4-e4b|gemma-4-31b|granite-4.1-30b|llama-3.3-70b|gpt-oss-120b] [port]
+# qwen3.8-27b, gemma-4-31b, granite-4.1-30b, llama-3.3-70b (FP8) and gpt-oss-120b (MXFP4) need the RTX PRO 6000; they do not fit an A100-40GB.
 #
 # Environment:
 #   HF_HOME                  model cache (default: the EOS cache; stage it in /dev/shm for fast loads)
@@ -129,9 +129,19 @@ case "$MODEL" in
       --enable-auto-tool-choice \
       --tool-call-parser llama3_json
     ;;
+  gpt-oss-120b)
+    # MXFP4 weights (~65 GB). Harmony format: the reasoning goes to reasoning_content, the tool
+    # call to tool_calls; the effort comes with each request (model_registry).
+    "${VLLM[@]}" \
+      --model openai/gpt-oss-120b \
+      "${COMMON_FLAGS[@]}" \
+      --enable-auto-tool-choice \
+      --tool-call-parser openai \
+      --reasoning-parser openai_gptoss
+    ;;
   *)
     echo "Unknown model: $MODEL" >&2
-    echo "Supported: qwen3.5-9b, qwen3.5-4b, qwen3.8-27b, granite-4.1-8b, gemma-4-e4b, gemma-4-31b, granite-4.1-30b, llama-3.3-70b" >&2
+    echo "Supported: qwen3.5-9b, qwen3.5-4b, qwen3.8-27b, granite-4.1-8b, gemma-4-e4b, gemma-4-31b, granite-4.1-30b, llama-3.3-70b, gpt-oss-120b" >&2
     exit 1
     ;;
 esac

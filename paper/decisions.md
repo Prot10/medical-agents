@@ -319,3 +319,13 @@ Both, with different roles.
 - **NeuroAgent-9B** is our model: Qwen3.5-9B trained with the policy reward, 0.06 per useless test, seed 1, checkpoint 350 (called "A" or "policy reward" in the notes above). "NeuroAgent" names the method; the models it trains are NeuroAgent-<model> (NeuroAgent-Gemma-E4B, NeuroAgent-Granite-8B, NeuroAgent-4B for Extended Data Fig. 4). NeuroBench is the benchmark.
 - The comparison model keeps a descriptive name: **outcome reward** (Qwen3.5-9B trained on the right diagnosis and a low cost; "B" above), runs 1 and 2.
 - Every figure, table and the live page use these names; "A" and "B" are not used any more. Fig. 1 still shows an episode of the 0.03 training: to replace with a NeuroAgent-9B episode.
+
+## gpt-oss-120b as a larger reference (3 Dec 2026, Andrea)
+
+- gpt-oss-120b (OpenAI, Aug 2025; no successor released by 3 Dec 2026) joins the larger untrained references, set
+  up like Gemma 4 31B, Granite 4.1 30B and Llama 3.3 70B: untrained, rules in the prompt and multi-agent panel,
+  3 seeds, on the NeuroBench test split and on the 100 MIMIC admissions.
+- Its reasoning cannot be switched off; it runs at the lowest effort, "low", the closest to the thinking-off panel.
+  Sampling from the model card: temperature 1.0, top_p 1.0. Served on the RTX in MXFP4 with vLLM's harmony parsers.
+- Queued after the no-list test and before the Extended Data Fig. 4 trainings
+  (`scripts/training/gptoss_baselines_rtx_20261203.sh`); a two-case smoke run gates it.
