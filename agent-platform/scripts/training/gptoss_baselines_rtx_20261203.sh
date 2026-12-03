@@ -29,8 +29,14 @@ done
 [ "$(ls "$DATA/cases" | wc -l)" = 100 ] || { mark "GPTOSS_EXIT=no-mimic-cases"; exit 1; }
 
 # Weights now, while the card is busy: the repository also holds original/ and metal/ copies (~130 GB) we do not serve.
-python -c "from huggingface_hub import snapshot_download as s; s('$HF', allow_patterns=['*.json','*.safetensors','*.txt','*.jinja','*.model'], ignore_patterns=['original/*','metal/*'])" \
-  > "$L/download.log" 2>&1 || { mark "GPTOSS_EXIT=download"; exit 1; }
+# Without an HF token the Xet CDN answered 429 Too Many Requests (3 Dec 2026): plain HTTP, one file at a time, retries.
+got=
+for attempt in $(seq 1 12); do
+  HF_HUB_DISABLE_XET=1 python -c "from huggingface_hub import snapshot_download as s; s('$HF', max_workers=1, allow_patterns=['*.json','*.safetensors','*.txt','*.jinja','*.model'], ignore_patterns=['original/*','metal/*'])" \
+    >> "$L/download.log" 2>&1 && { got=1; break; }
+  mark "download attempt $attempt failed"; sleep 600
+done
+[ -n "$got" ] || { mark "GPTOSS_EXIT=download"; exit 1; }
 mark "weights ready; waiting for the MIMIC baselines and the no-list test"
 until grep -q MIMIC_BL_EXIT= /tmp/mimicbl/status.txt 2>/dev/null && grep -q FO_EXIT= /tmp/fotest/status.txt 2>/dev/null; do sleep 60; done
 until [ "$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -1)" -lt 2000 ]; do sleep 30; done
