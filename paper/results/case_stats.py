@@ -13,6 +13,9 @@ Method (2 Dec 2026, Andrea's go-ahead for case-level intervals on every model):
 - Classes of the episodes (each episode in exactly one class, first match wins): wrong diagnosis; correct but
   unsafe (a safety cap or safety < 1); correct, required work-up incomplete; correct, complete, with useless
   tests; correct, complete, no useless test. Episodes that did not finish count as wrong diagnosis.
+- Headline measure (Andrea, 3 Dec 2026): the share of ordered tests that the physicians' policy justifies (pooled
+  ratio; interval by resampling cases; paired Wilcoxon on per-case shares). Curves: share of episodes with the
+  right diagnosis and at least a given share of the required tests, thresholds 0 to 1 by 0.05.
 Policies are drafts until physician approval: nothing here is reportable yet.
 MIMIC runs are never read here (they stay on rockhopper under their own rules).
 """
@@ -169,6 +172,42 @@ def benjamini_hochberg(ps: list[float]) -> list[float]:
     return adjusted
 
 
+def justified(r: dict) -> tuple[int, int]:
+    """(ordered tests the policy justifies, ordered tests) of one episode: every test that claims a required or
+    recommended criterion of the case policy is justified; the rest are the useless tests (`unjustified_actions`)."""
+    calls = int(r["tool_calls"])
+    return max(calls - int(r["reward"]["unjustified_actions"]), 0), calls
+
+
+def justified_share(data: dict[str, list[dict]], cases: list[str]) -> float:
+    """Headline measure (Andrea, 3 Dec 2026): share of all ordered tests that the physicians' policy justifies,
+    pooled over the episodes of the given cases (ratio of sums, so a case with more orders weighs more)."""
+    pairs = [justified(r) for c in cases for r in data[c]]
+    total = sum(t for _, t in pairs)
+    return sum(j for j, _ in pairs) / total if total else float("nan")
+
+
+def per_case_justified(data: dict[str, list[dict]]) -> dict[str, float]:
+    """Per case, over its seeds; cases with no test ordered in any seed are left out."""
+    out = {}
+    for c, rs in data.items():
+        j, t = map(sum, zip(*(justified(r) for r in rs)))
+        if t:
+            out[c] = j / t
+    return out
+
+
+def curve(data: dict[str, list[dict]], step: float = 0.05) -> list[tuple[float, float]]:
+    """Share of episodes with the right diagnosis AND at least t of the required tests, for t from 0 to 1."""
+    eps = [r for rs in data.values() for r in rs]
+    ok = lambda r: r.get("status") == "completed" and r["reward"]["diagnosis"] >= 1
+    pts, t = [], 0.0
+    while t <= 1 + 1e-9:
+        pts.append((round(t, 2), sum(ok(r) and r["reward"]["required_action_coverage"] >= t - 1e-9 for r in eps) / len(eps)))
+        t += step
+    return pts
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=Path, required=True)
@@ -207,6 +246,29 @@ def main() -> None:
             r["p_bh"] = q
         comparisons += rows
 
+    headline = []  # justified share: pooled value, bootstrap interval over cases, paired tests on per-case shares
+    for m, d in data.items():
+        cases = sorted(d)
+        boots = sorted(justified_share(d, rng.choices(cases, k=len(cases))) for _ in range(B))
+        headline.append({"model": m, "justified_share": justified_share(d, cases),
+                         "ci_low": boots[int(0.025 * B)], "ci_high": boots[int(0.975 * B) - 1]})
+    for family, pairs in FAMILIES.items():
+        rows = []
+        for a, b in pairs:
+            pa, pb = per_case_justified(data[a]), per_case_justified(data[b])
+            common = sorted(set(pa) & set(pb))
+            diffs = [pa[c] - pb[c] for c in common]
+            lo, hi = boot_ci(diffs, rng)
+            rows.append({"family": family, "metric": "justified_share", "model": a, "reference": b, "cases": len(common),
+                         "difference": statistics.fmean(diffs), "ci_low": lo, "ci_high": hi,
+                         "test": "Wilcoxon signed-rank", "p": wilcoxon_p(diffs)})
+        comparisons += rows  # BH is recomputed below over the whole family, these rows included
+    for family in FAMILIES:
+        rows = [r for r in comparisons if r["family"] == family]
+        for r, q in zip(rows, benjamini_hochberg([r["p"] for r in rows])):
+            r["p_bh"] = q
+    curves = [{"model": m, "threshold": t, "share": v} for m, d in data.items() for t, v in curve(d)]
+
     classes = []
     for m, d in data.items():
         episodes = [r for rs in d.values() for r in rs]
@@ -224,7 +286,7 @@ def main() -> None:
                                **{k: statistics.fmean(METRICS[k](r) for r in rs) for k in METRICS}})
 
     for name, rows in (("intervals", intervals), ("comparisons", comparisons), ("classes", classes),
-                       ("conditions", conditions)):
+                       ("conditions", conditions), ("headline", headline), ("curves", curves)):
         with open(args.out / f"{name}.csv", "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()

@@ -225,6 +225,9 @@ def tables() -> dict:
                 src = rows.get(tuple(row["source"]))
                 if src:
                     cell["values"] = {c: _num(src.get(c + "_mean")) for c in t["columns"]}
+                    if "justified_share" in t["columns"]:  # headline (3 Dec): 1 - useless tests / tests ordered
+                        u, n = _num(src.get("unjustified_actions_mean")), _num(src.get("mean_tool_calls_mean"))
+                        cell["values"]["justified_share"] = 1 - u / n if u is not None and n else None
                     cell["sd"] = {c: _num(src.get(c + "_sd")) for c in t["columns"]}
                     cell["seeds"], cell["episodes"] = src["seeds"], src["episodes"]
                     cell["status"] = "done"
