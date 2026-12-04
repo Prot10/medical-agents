@@ -10,6 +10,7 @@ torch = pytest.importorskip("torch")
 transformers = pytest.importorskip("transformers")
 
 from neuroagent.training.prefix_packing import (  # noqa: E402
+    _BACKWARD_16,
     ATTN_IMPLEMENTATION,
     group_preserving_shuffle,
     pack_group,
@@ -115,9 +116,9 @@ def test_wide_heads_get_smaller_flex_tiles():
         head_dim = 256
         global_head_dim = 512
 
-    assert packing_config(Cfg())["kernel_options"] == {"BLOCK_M": 16, "BLOCK_N": 16, "num_stages": 1}
+    assert packing_config(Cfg())["kernel_options"] == {"BLOCK_M": 16, "BLOCK_N": 16, "num_stages": 1, **_BACKWARD_16}
     Cfg.global_head_dim = 256
-    assert packing_config(Cfg())["kernel_options"] == {"BLOCK_M": 32, "BLOCK_N": 32}
+    assert packing_config(Cfg())["kernel_options"] == {"BLOCK_M": 32, "BLOCK_N": 32, **_BACKWARD_16}
 
     class PerLayer:
         layer_types = ["sliding_attention", "full_attention"]
@@ -126,7 +127,7 @@ def test_wide_heads_get_smaller_flex_tiles():
         num_hidden_layers = 2
         per_layer_config = [SimpleNamespace(head_dim=256), SimpleNamespace(head_dim=512)]
 
-    assert packing_config(PerLayer())["kernel_options"] == {"BLOCK_M": 16, "BLOCK_N": 16, "num_stages": 1}
+    assert packing_config(PerLayer())["kernel_options"] == {"BLOCK_M": 16, "BLOCK_N": 16, "num_stages": 1, **_BACKWARD_16}
 
 
 def test_split_by_budget_keeps_sub_groups_under_the_token_budget():

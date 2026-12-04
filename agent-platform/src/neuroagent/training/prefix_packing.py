@@ -82,11 +82,18 @@ def pack_group(
     )
 
 
+# Backward tiles: BLOCK_M/N set only the forward. On the RTX PRO 6000 (Blackwell, 99 KB shared memory per
+# block against the A100's 164 KB) the default backward tile at head dim 256 needs 112 KB and Gemma 4 E4B's
+# first step failed (4 Dec 2026). 16x16 backward tiles fit; gradients match SDPA to bf16 rounding (tested on
+# the RTX, 5 Dec 2026). Tiling changes speed only, not the attention computed.
+_BACKWARD_16 = {"BLOCK_M1": 16, "BLOCK_N1": 16, "BLOCK_M2": 16, "BLOCK_N2": 16}
+
+
 def _flex_kernel_options(head_dim: int) -> dict | None:
     if head_dim >= 512:
-        return {"BLOCK_M": 16, "BLOCK_N": 16, "num_stages": 1}
+        return {"BLOCK_M": 16, "BLOCK_N": 16, "num_stages": 1, **_BACKWARD_16}
     if head_dim >= 256:
-        return {"BLOCK_M": 32, "BLOCK_N": 32}
+        return {"BLOCK_M": 32, "BLOCK_N": 32, **_BACKWARD_16}
     return None
 
 
