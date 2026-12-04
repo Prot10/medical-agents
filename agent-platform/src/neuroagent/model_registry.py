@@ -15,6 +15,8 @@ condition. Granite 4.1 has no thinking switch and its card no sampling advice; i
 Qwen3.5-4B is a smaller sibling trained for Extended Data Fig. 4 (Andrea, 3 Dec 2026).
 Qwen3.5-27B is the main larger reference since 3 Dec 2026 (Andrea): the same generation, architecture, template
 and tool-call syntax as Qwen3.5-9B, so only the size changes. Qwen3.8-27B stays as a same-size, newer-generation row.
+MedGemma 2 26B (A4B MoE, Google, 3 Dec 2026) and Qwen4-35B-A3B (FP8, Qwen, 4 Dec 2026) are two more untrained
+references (Andrea, 5 Dec 2026): standard set-up only, thinking off.
 gpt-oss-120b (OpenAI, Aug 2025, still the latest gpt-oss on 3 Dec 2026) is one more larger untrained
 reference (Andrea, 3 Dec 2026). Its reasoning cannot be switched off; it runs at the lowest effort,
 "low", the closest to the thinking-off panel (Andrea, 3 Dec 2026).
@@ -183,6 +185,40 @@ AVAILABLE_MODELS: list[dict] = [
         # Model card / openai/gpt-oss README: temperature 1.0, top_p 1.0. Reasoning effort is a
         # request field (low / medium / high, card default medium); "low" by Andrea's choice.
         "request_defaults": {"temperature": 1.0, "top_p": 1.0, "reasoning_effort": "low"},
+    },
+    {
+        "key": "medgemma-2-26b",
+        "name": "MedGemma 2 26B",
+        "hf_model_id": "google/medgemma-2-26B-A4B-it",
+        "description": "Medical Gemma 4 mixture of experts (25.2B total, 3.8B active, bf16; gated, HAI-DEF terms); "
+        "untrained reference, evaluated only.",
+        "size_gb": 52.0,
+        "expected_load_seconds": 600,
+        # Model card: Gemma 4 default sampling; thinking off by default in the chat template.
+        "request_defaults": {
+            "temperature": 1.0,
+            "top_p": 0.95,
+            "top_k": 64,
+            "chat_template_kwargs": {"enable_thinking": False},
+        },
+    },
+    {
+        "key": "qwen4-35b",
+        "name": "Qwen4-35B-A3B (FP8)",
+        "hf_model_id": "Qwen/Qwen4-35B-A3B-FP8",
+        "description": "Qwen4 mixture of experts (35B total, 3B active, plus n-gram embeddings); official FP8, the "
+        "default variant of vLLM's recipe (BF16 needs 88 GB of the RTX's 96). Untrained reference, evaluated only.",
+        "size_gb": 60.0,
+        "expected_load_seconds": 900,
+        # Model card, non-thinking mode; thinking is on by default (reasoning_effort "high") and "off" turns it off.
+        "request_defaults": {
+            "temperature": 0.7,
+            "top_p": 0.8,
+            "top_k": 20,
+            "min_p": 0.0,
+            "presence_penalty": 1.5,
+            "chat_template_kwargs": {"reasoning_effort": "off"},
+        },
     },
 ]
 

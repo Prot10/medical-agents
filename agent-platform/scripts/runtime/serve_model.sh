@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Serve one preregistered benchmark model with vLLM.
-# Usage: ./serve_model.sh [qwen3.5-9b|qwen3.5-4b|qwen3.5-27b|qwen3.8-27b|granite-4.1-8b|gemma-4-e4b|gemma-4-31b|granite-4.1-30b|llama-3.3-70b|gpt-oss-120b] [port]
-# qwen3.5-27b, qwen3.8-27b, gemma-4-31b, granite-4.1-30b, llama-3.3-70b (FP8) and gpt-oss-120b (MXFP4) need the RTX PRO 6000; they do not fit an A100-40GB.
+# Usage: ./serve_model.sh [qwen3.5-9b|qwen3.5-4b|qwen3.5-27b|qwen3.8-27b|granite-4.1-8b|gemma-4-e4b|gemma-4-31b|granite-4.1-30b|llama-3.3-70b|gpt-oss-120b|medgemma-2-26b|qwen4-35b] [port]
+# qwen3.5-27b, qwen3.8-27b, gemma-4-31b, granite-4.1-30b, llama-3.3-70b (FP8), gpt-oss-120b (MXFP4),
+# medgemma-2-26b and qwen4-35b (FP8) need the RTX PRO 6000; they do not fit an A100-40GB.
 #
 # Environment:
 #   HF_HOME                  model cache (default: the EOS cache; stage it in /dev/shm for fast loads)
@@ -148,9 +149,32 @@ case "$MODEL" in
       --tool-call-parser openai \
       --reasoning-parser openai_gptoss
     ;;
+  medgemma-2-26b)
+    # Gemma 4 architecture unchanged (model card): same template and tool-call syntax as Gemma 4. Gated: the
+    # HF cache must hold the weights or HF_TOKEN must be set.
+    "${VLLM[@]}" \
+      --model google/medgemma-2-26B-A4B-it \
+      "${COMMON_FLAGS[@]}" \
+      --language-model-only \
+      --enable-auto-tool-choice \
+      --tool-call-parser gemma4
+    ;;
+  qwen4-35b)
+    # Not in a vLLM release yet: needs VLLM_VENV with a vLLM built after the Qwen4 merge (#71659, 4 Dec 2026).
+    # Flags from vLLM's recipe (recipes/models/Qwen/Qwen4-35B-A3B.yaml): trust-remote-code, qwen4 parsers,
+    # text-only. Its MTP and NVFP4 K/V cache are speed options; we keep the engine defaults, as for every model.
+    "${VLLM[@]}" \
+      --model Qwen/Qwen4-35B-A3B-FP8 \
+      "${COMMON_FLAGS[@]}" \
+      --trust-remote-code \
+      --language-model-only \
+      --enable-auto-tool-choice \
+      --tool-call-parser qwen4 \
+      --reasoning-parser qwen4
+    ;;
   *)
     echo "Unknown model: $MODEL" >&2
-    echo "Supported: qwen3.5-9b, qwen3.5-4b, qwen3.5-27b, qwen3.8-27b, granite-4.1-8b, gemma-4-e4b, gemma-4-31b, granite-4.1-30b, llama-3.3-70b, gpt-oss-120b" >&2
+    echo "Supported: qwen3.5-9b, qwen3.5-4b, qwen3.5-27b, qwen3.8-27b, granite-4.1-8b, gemma-4-e4b, gemma-4-31b, granite-4.1-30b, llama-3.3-70b, gpt-oss-120b, medgemma-2-26b, qwen4-35b" >&2
     exit 1
     ;;
 esac

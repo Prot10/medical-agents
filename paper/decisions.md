@@ -347,3 +347,16 @@ Both, with different roles.
 - Qwen3.5-27B runs the three set-ups of the Qwen ablation (untrained, rules, panel), thinking off, 3 seeds, on the
   test split and on MIMIC (`scripts/training/qwen35_27b_rtx_20261203.sh`), after gpt-oss-120b and before the
   Extended Data Fig. 4 trainings; a two-case smoke run gates it.
+
+## MedGemma 2 26B and Qwen4-35B-A3B as untrained references (5 Dec 2026, Andrea)
+
+- Two more untrained references, standard set-up only (policy prompt, 16-test list), thinking off, 3 seeds, test split
+  and MIMIC: MedGemma 2 26B (`google/medgemma-2-26B-A4B-it`, Gemma 4 MoE, 3 Dec 2026; card sampling 1.0 / 0.95 / 64,
+  thinking off by default) and Qwen4-35B-A3B (4 Dec 2026; card non-thinking sampling 0.7 / 0.8 / top_k 20 /
+  presence 1.5, `reasoning_effort: off`).
+- Qwen4 in BF16 needs 88 GB of the RTX's 96; Andrea chose the official FP8 checkpoint (`Qwen/Qwen4-35B-A3B-FP8`, the
+  default variant of vLLM's recipe). No vLLM release serves Qwen4 yet: a separate venv with the pinned nightly
+  0.35.0rc1.dev279+g7c3d2cdbb (vLLM main, after the Qwen4 merge #71659). Recipe flags kept: trust-remote-code, qwen4
+  tool and reasoning parsers, text only; its MTP and NVFP4 K/V cache are speed options left at the engine defaults.
+- Queued after the Extended Data Fig. 4 trainings (`scripts/training/new_refs_rtx_20261205.sh`), each model gated by a
+  two-case smoke run. MedGemma is gated on Hugging Face: Andrea puts his token on the pod.
