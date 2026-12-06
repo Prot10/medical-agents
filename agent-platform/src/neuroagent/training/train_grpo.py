@@ -273,7 +273,7 @@ class BatchedEngineClient:
         )
 
 
-def run_episodes(client: BatchedEngineClient, cases: list[NeuroBenchCase], *, max_turns: int, max_cost_usd: float):
+def run_episodes(client: BatchedEngineClient, cases: list[NeuroBenchCase], *, max_turns: int, max_cost_usd: float | None):
     """Run one episode per case (cases may repeat) with the benchmark loop; returns (episode, records)."""
     results: dict[int, ClinicalEpisode] = {}
     threads: list[threading.Thread] = []
@@ -458,7 +458,7 @@ def build_trainer(
     cases_per_step: int,
     learning_rate: float,
     max_turns: int,
-    max_cost_usd: float,
+    max_cost_usd: float | None,
     max_completion_tokens: int,
     vllm_gpu_memory_utilization: float,
     seed: int,
@@ -966,7 +966,8 @@ def main() -> None:
     parser.add_argument("--loss-type", choices=["dapo", "grpo", "dr_grpo"], default="dapo")
     parser.add_argument("--num-iterations", type=int, default=1, help="optimizer passes over each rollout batch; clipping acts only above 1")
     parser.add_argument("--max-turns", type=int, default=12)
-    parser.add_argument("--max-cost-usd", type=float, default=15000.0)
+    # No cost cap by default (Andrea, 6 Dec 2026: "stiamo facendo degli esperimenti"); the runs before that date used 15000.
+    parser.add_argument("--max-cost-usd", type=float, default=None)
     parser.add_argument("--max-completion-tokens", type=int, default=4096)
     parser.add_argument("--vllm-gpu-memory-utilization", type=float, default=0.8)
     parser.add_argument("--rollout-temperature", type=float, default=None, help="override the model card's sampling temperature for rollouts")

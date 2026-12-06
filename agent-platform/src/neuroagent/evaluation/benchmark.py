@@ -88,9 +88,19 @@ def episode_row(case: NeuroBenchCase, episode: ClinicalEpisode, scorer: Clinical
     return row
 
 
-def _environment_failure(episode: ClinicalEpisode) -> bool:
+def _environment_failure(episode: ClinicalEpisode, rerun: frozenset[str] = frozenset()) -> bool:
+    """Episodes a resumed run plays again: environment errors always; with ``--rerun-failures``, also those
+    ended by the old cost cap (``cost_cap``) or by a client timeout of an overloaded server (``timeout``)
+    (Andrea, 6 Dec 2026: no cost cap in experiments; timeouts are our infrastructure, not the model)."""
     terminal = episode.events[-1] if episode.events else None
-    return isinstance(terminal, RunFailed) and terminal.reason == "environment_error"
+    if not isinstance(terminal, RunFailed):
+        return False
+    if terminal.reason == "environment_error":
+        return True
+    message = terminal.message or ""
+    if "cost_cap" in rerun and terminal.reason == "budget_exhausted" and message.startswith("cost exceeded"):
+        return True
+    return "timeout" in rerun and terminal.reason == "model_error" and "Timeout" in message
 
 
 def summarize(rows: list[dict]) -> dict:
@@ -148,6 +158,13 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--allow-draft-policies", action="store_true")
     parser.add_argument("--resume", action="store_true", help="skip cases whose episode file exists")
+    parser.add_argument(
+        "--rerun-failures",
+        nargs="+",
+        choices=["cost_cap", "timeout"],
+        default=[],
+        help="with --resume, also play again the episodes ended by the old USD cost cap or by a client timeout",
+    )
     parser.add_argument(
         "--dataset-dir",
         type=Path,
@@ -215,7 +232,7 @@ def main(argv: list[str] | None = None) -> None:
         episode = ClinicalEpisode.model_validate_json(path.read_text()) if args.resume and path.exists() else None
         # A resumed run retries episodes that failed on the environment (a gateway outage),
         # never those the model failed.
-        if episode is None or _environment_failure(episode):
+        if episode is None or _environment_failure(episode, frozenset(args.rerun_failures)):
             episode = run_episode(profile, services, case, path)
         row = episode_row(case, episode, scorer)
         print(
