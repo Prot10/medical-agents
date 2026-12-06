@@ -360,3 +360,27 @@ Both, with different roles.
   tool and reasoning parsers, text only; its MTP and NVFP4 K/V cache are speed options left at the engine defaults.
 - Queued after the Extended Data Fig. 4 trainings (`scripts/training/new_refs_rtx_20261205.sh`), each model gated by a
   two-case smoke run. MedGemma is gated on Hugging Face: Andrea puts his token on the pod.
+
+## GLM-5.3-Flash as a much larger untrained reference (6 Dec 2026, Andrea)
+
+- `glm-5.3-flash-int4` (320B total, 18B active) through the CERN AI gateway (CERN-hosted), standard set-up, 3 seeds,
+  test split and MIMIC. Thinking off (Andrea's choice; the Hugging Face card says thinking cannot be disabled, the
+  gateway honours `enable_thinking: false`), sampling 1.0 / 0.95 from the docs.z.ai guide.
+- Two rows (Andrea): `policy-glm-5.3-flash` as every model, and `policy-glm-5.3-flash-single` with
+  `parallel_tool_calls: false`, because GLM often makes 2-3 calls in one turn and the harness takes exactly one.
+- 40 checked profiles now (38 plus these two).
+
+## No cost cap in experiments (6 Dec 2026, Andrea)
+
+- Andrea: the USD cost cap must not exist, these are experiments. It had no written source (15000 in every profile
+  since the first harness commit, 1 Sep) and stopped policy-compliant work-ups before the assessment: in high-grade
+  glioma, MRI then resection with the six molecular assays costs USD 15,038 (GLM-5.3-Flash lost 12-13 test episodes
+  per row this way).
+- Removed from the 34 profiles that had it; `train_grpo --max-cost-usd` defaults to none. NeuroAgent-9B, the outcome
+  arms and the Extended Data Fig. 4 models were trained with the 15000 cap: stated in the methods, not retrained.
+- Every reported run plays again only the episodes the cap ended (`benchmark --resume --rerun-failures cost_cap`).
+  A cap changes only the episodes that reach it, so this equals a full run without the cap.
+- Client timeouts of an overloaded server are infrastructure, not model behaviour (Qwen3.8-27B on MIMIC: 42 of 300
+  episodes, `APITimeoutError` with 90 episodes in parallel on one 27B server): replayed the same way
+  (`--rerun-failures timeout`) at a lower concurrency.
+- The review app's agent mode takes its limits from `policy-qwen3.5-9b`, so it has no cost cap from its next deploy.
