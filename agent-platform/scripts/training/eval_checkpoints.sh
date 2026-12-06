@@ -14,7 +14,8 @@
 #   SEEDS        default 0 1 2
 # Environment: PROFILE (default policy-qwen3.5-9b), CONCURRENCY (32), GPU_MEMORY_UTILIZATION (0.85),
 # DRAFT=1 to pass --allow-draft-policies (engineering only), HF_HOME (stage the base model in /dev/shm),
-# PYTHON (default <repo>/.venv/bin/python). Serves Qwen3.5-9B only, the one model trained for now.
+# PYTHON (default <repo>/.venv/bin/python). MODEL (default qwen3.5-9b, served exactly as before); any other
+# registry key is served by serve_model.sh with the checkpoints as LORA_MODULES (Extended Data Fig. 4, 6 Dec 2026).
 
 set -uo pipefail
 [ $# -ge 3 ] || { sed -n '2,/^$/p' "$0"; exit 2; }
@@ -47,19 +48,28 @@ run() {  # run MODEL_TAG SERVED_NAME
 }
 
 serve() {  # serve [TAG=DIR ...]; sets S
+  if [ "${MODEL:-qwen3.5-9b}" != qwen3.5-9b ]; then
+    LORA_MODULES="$*" MAX_NUM_SEQS=32 GPU_MEMORY_UTILIZATION="${GPU_MEMORY_UTILIZATION:-0.85}" VLLM_VENV="$VLLM_VENV" \
+      nice -n 10 bash "$REPO_ROOT/agent-platform/scripts/runtime/serve_model.sh" "$MODEL" >> "$OUT/vllm.log" 2>&1 &
+  else
   lora=(); [ $# -gt 0 ] && lora=(--enable-lora --max-lora-rank 64 --max-loras 4 --max-cpu-loras 4 --lora-modules "$@")
   nice -n 10 "$VLLM_VENV/bin/python" "$REPO_ROOT/agent-platform/scripts/runtime/vllm_serve.py" --model Qwen/Qwen3.5-9B \
     --port 8000 --gpu-memory-utilization "${GPU_MEMORY_UTILIZATION:-0.85}" --dtype auto --max-num-seqs 32 \
     --max-model-len 32768 --enable-prefix-caching --language-model-only --enable-auto-tool-choice \
     --tool-call-parser qwen3_coder "${lora[@]}" >> "$OUT/vllm.log" 2>&1 &
+  fi
   S=$!
   for _ in $(seq 1 240); do
     kill -0 $S 2>/dev/null || break
     curl -s -f -m 3 http://127.0.0.1:8000/v1/models > /dev/null && return 0
     sleep 5
   done
-  echo "vLLM did not start (see $OUT/vllm.log)" >&2; kill $S 2>/dev/null; exit 1
+  echo "vLLM did not start (see $OUT/vllm.log)" >&2; kill $S 2>/dev/null; pkill -f "scripts/runtime/[v]llm_serve.py"; exit 1
 }
+
+# serve_model.sh does not exec vLLM, so killing it leaves the server: stop that too (other models only).
+stop_server() { kill $S 2>/dev/null; wait $S 2>/dev/null
+  [ "${MODEL:-qwen3.5-9b}" = qwen3.5-9b ] || { pkill -f 'scripts/runtime/[v]llm_serve.py'; sleep 15; }; }
 
 pending=()
 for tag in $(ls "$WEIGHTS" 2>/dev/null | grep '^checkpoint-[0-9]*$' | sort -t- -k2 -n); do
@@ -75,14 +85,14 @@ done
 # The base model once, then the pending checkpoints four at a time (one vLLM start per group).
 base_done=1; for seed in "${SEEDS[@]}"; do scored base "$seed" || base_done=0; done
 groups=$(( (${#pending[@]} + 3) / 4 ))
-if [ $base_done = 0 ] && [ $groups = 0 ]; then serve; run base base; kill $S; wait $S 2>/dev/null; fi
+if [ $base_done = 0 ] && [ $groups = 0 ]; then serve; run base base; stop_server; fi
 for g in $(seq 0 $(( groups - 1 ))); do
   tags=("${pending[@]:$(( g * 4 )):4}")
   mods=(); for t in "${tags[@]}"; do mods+=("$t=$OUT/adapters/$t"); done
   serve "${mods[@]}"
   [ $g = 0 ] && [ $base_done = 0 ] && run base base
   for t in "${tags[@]}"; do run "$t" "$t"; done
-  kill $S; wait $S 2>/dev/null
+  stop_server
 done
 rm -rf "$OUT/adapters"
 echo "done: base + ${#pending[@]} checkpoint(s) -> $OUT/status.txt"
