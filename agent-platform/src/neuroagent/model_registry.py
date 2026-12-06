@@ -220,6 +220,24 @@ AVAILABLE_MODELS: list[dict] = [
             "chat_template_kwargs": {"reasoning_effort": "off"},
         },
     },
+    {
+        "key": "glm-5.3-flash",
+        "name": "GLM-5.3-Flash (INT4, CERN AI gateway)",
+        "hf_model_id": "zai-org/GLM-5.3-Flash",
+        "description": "Z.ai mixture of experts (320B total, 18B active), served INT4 on CERN machines by the CERN AI "
+        "gateway as glm-5.3-flash-int4 (profiles set served_model, base_url, key_file). Untrained reference, "
+        "evaluated only; not served by serve_model.sh.",
+        "size_gb": 0.0,
+        "expected_load_seconds": 0,
+        # docs.z.ai GLM-5.3-Flash guide: temperature 1, top_p 0.95 (no top_k stated). The card allows no thinking-off
+        # mode; on the gateway enable_thinking=false turns it off (probe 6 Dec 2026). Off by Andrea's choice (6 Dec
+        # 2026), as for every other reference; the difference from the card is reported in the methods.
+        "request_defaults": {
+            "temperature": 1.0,
+            "top_p": 0.95,
+            "chat_template_kwargs": {"enable_thinking": False},
+        },
+    },
 ]
 
 HF_TO_KEY = {model["hf_model_id"]: model["key"] for model in AVAILABLE_MODELS}
