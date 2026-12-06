@@ -19,15 +19,17 @@
         {"name": "Qwen3.5-9B", "source": ["inference_20261202", "test/untrained"], "note": "same server and code as NeuroAgent-9B and the outcome-reward models"},
         {"name": "Gemma 4 E4B", "source": ["baselines_test_20261125", "gemma-4-e4b/untrained"]},
         {"name": "Granite 4.1 8B", "source": ["baselines_test_20261125", "granite-4.1-8b/untrained"]},
-        {"name": "Qwen3.5-27B (main larger reference, 3 Dec)", "source": ["baselines_test_20261125", "qwen3.5-27b/untrained"], "status": "queued on the RTX after gpt-oss-120b (3 Dec)"},
+        {"name": "Qwen3.5-27B (main larger reference, 3 Dec)", "source": ["baselines_test_20261125", "qwen3.5-27b/untrained"], "status": "queued (3 Dec)"},
         {"name": "Qwen3.8-27B (same size, newer generation)", "source": ["baselines_test_20261125", "qwen3.8-27b/untrained"]},
         {"name": "Gemma 4 31B", "source": ["baselines_test_20261125", "gemma-4-31b/untrained"]},
         {"name": "Granite 4.1 30B", "source": ["baselines_test_20261125", "granite-4.1-30b/untrained"]},
         {"name": "Llama 3.3 70B", "source": ["llama_rerun_20261129", "llama-3.3-70b/untrained"]},
-        {"name": "gpt-oss-120b (reasoning low)", "source": ["baselines_test_20261125", "gpt-oss-120b/untrained"], "status": "stopped at the smoke test (3 Dec): writes its final assessment as text instead of calling submit_assessment; decision pending"},
+        {"name": "gpt-oss-120b (reasoning low)", "source": ["baselines_test_20261125", "gpt-oss-120b/untrained"], "status": "stopped at the smoke test (3 Dec): writes its final assessment as text instead of calling submit_assessment; diagnosis of three serving variants (Chat Completions, reasoning passed back, Responses API) queued on the RTX after Extended Data Fig. 4 (6 Dec)"},
         {"name": "MedGemma 2 26B (A4B MoE)", "source": ["baselines_test_20261125", "medgemma-2-26b/untrained"], "status": "queued on the RTX after the Extended Data Fig. 4 trainings (5 Dec); needs Andrea's HF token on the pod"},
         {"name": "Qwen4-35B-A3B (FP8)", "source": ["baselines_test_20261125", "qwen4-35b/untrained"], "status": "queued on the RTX after the Extended Data Fig. 4 trainings (5 Dec); vLLM nightly"},
-        {"name": "Same models on the 100 MIMIC admissions (standard set-up; rules and panel for the Qwen models only)", "status": "done (4 Dec) except gpt-oss-120b (smoke test failed); aggregates only"},
+        {"name": "GLM-5.3-Flash (320B, 18B active, INT4, CERN AI gateway, thinking off)", "source": ["baselines_test_20261125", "glm-5.3-flash/untrained"], "note": "as every model; often asks 2-3 tests in one turn, which the harness rejects (6 Dec)"},
+        {"name": "GLM-5.3-Flash, one call per turn (parallel_tool_calls off)", "source": ["baselines_test_20261125", "glm-5.3-flash/single"], "note": "variant row (Andrea, 6 Dec)"},
+        {"name": "Same models on the 100 MIMIC admissions (standard set-up; rules and panel for the Qwen models only)", "status": "done (4-6 Dec, GLM-5.3-Flash on 6 Dec) except gpt-oss-120b; aggregates only"},
         {"name": "Classes of correct diagnoses (complete, test missing, useless tests, unsafe)", "status": "missing: analysis of the episodes, no GPU"},
         {"name": "Neurologists on the same cases", "status": "missing: physician study"}
       ]
@@ -74,13 +76,28 @@
         {"name": "Qwen3.5-9B, supervised fine-tuning", "source": ["sft_served_20261129", "test/v3"]},
         {"name": "Qwen3.5-9B, multi-agent panel", "source": ["baselines_test_20261125", "qwen3.5-9b/panel"]},
         {"name": "NeuroAgent-9B (Qwen3.5-9B, policy reward)", "source": ["inference_20261202", "test/policy-p06"]},
-        {"name": "Qwen3.5-27B untrained", "source": ["baselines_test_20261125", "qwen3.5-27b/untrained"], "status": "queued on the RTX after gpt-oss-120b (3 Dec)"},
-        {"name": "Qwen3.5-27B, rules in the prompt", "source": ["baselines_test_20261125", "qwen3.5-27b/rules"], "status": "queued on the RTX after gpt-oss-120b (3 Dec)"},
-        {"name": "Qwen3.5-27B, multi-agent panel", "source": ["baselines_test_20261125", "qwen3.5-27b/panel"], "status": "queued on the RTX after gpt-oss-120b (3 Dec)"},
+        {"name": "Qwen3.5-27B untrained", "source": ["baselines_test_20261125", "qwen3.5-27b/untrained"], "status": "queued (3 Dec)"},
+        {"name": "Qwen3.5-27B, rules in the prompt", "source": ["baselines_test_20261125", "qwen3.5-27b/rules"], "status": "queued (3 Dec)"},
+        {"name": "Qwen3.5-27B, multi-agent panel", "source": ["baselines_test_20261125", "qwen3.5-27b/panel"], "status": "queued (3 Dec)"},
         {"name": "Qwen3.8-27B untrained", "source": ["baselines_test_20261125", "qwen3.8-27b/untrained"]},
         {"name": "Qwen3.8-27B, rules in the prompt", "source": ["baselines_test_20261125", "qwen3.8-27b/rules"]},
         {"name": "Qwen3.8-27B, multi-agent panel", "source": ["baselines_test_20261125", "qwen3.8-27b/panel"]},
         {"name": "GPU memory and time per case (Fig. 6b, Supp. 10)", "status": "missing: to be measured"}
+      ]
+    },
+    {
+      "id": "ed4", "title": "Extended Data Figure 4: the policy reward on other models (test set, 119 cases; penalty 0.06, 1 training seed, checkpoint chosen on validation by the policy reward)",
+      "columns": ["diagnosis", "justified_share", "required_action_coverage", "unjustified_actions", "mean_tool_calls", "mean_cost_usd", "scalar"],
+      "rows": [
+        {"name": "Qwen3.5-9B untrained", "source": ["inference_20261202", "test/untrained"]},
+        {"name": "NeuroAgent-9B (checkpoint 350)", "source": ["inference_20261202", "test/policy-p06"]},
+        {"name": "Gemma 4 E4B untrained", "source": ["ed4_gemma-4-e4b-policy-p06", "seed-1/test/untrained"]},
+        {"name": "Gemma 4 E4B, policy reward (checkpoint 100)", "source": ["ed4_gemma-4-e4b-policy-p06", "seed-1/test/policy-p06"], "note": "adapter gate passed (ratio 1.00, r 0.99)"},
+        {"name": "Granite 4.1 8B untrained", "source": ["ed4_granite-4.1-8b-policy-p06", "seed-1/test/untrained"], "status": "running on the RTX (6 Dec): adapter gate passed, validation of the checkpoints"},
+        {"name": "Granite 4.1 8B, policy reward", "source": ["ed4_granite-4.1-8b-policy-p06", "seed-1/test/policy-p06"], "status": "running on the RTX (6 Dec)"},
+        {"name": "Qwen3.5-4B untrained", "source": ["ed4_qwen3.5-4b-policy-p06", "seed-1/test/untrained"], "status": "queued after Granite (6 Dec)"},
+        {"name": "Qwen3.5-4B, policy reward", "source": ["ed4_qwen3.5-4b-policy-p06", "seed-1/test/policy-p06"], "status": "queued after Granite (6 Dec)"},
+        {"name": "Same models on the 100 MIMIC admissions", "status": "Gemma 4 E4B done (6 Dec), aggregates only; Granite and Qwen3.5-4B follow"}
       ]
     },
     {
@@ -128,7 +145,6 @@
       "columns": [],
       "rows": [
         {"name": "Outcome reward without the cost term (Fig. 3b)", "status": "not planned"},
-        {"name": "Training other models (Extended Data Fig. 4): NeuroAgent on Gemma 4 E4B, Granite 4.1 8B, Qwen3.5-4B (policy reward 0.06, 1 seed)", "status": "training on the RTX since 4 Dec: Granite 4.1 8B and Qwen3.5-4B; Gemma 4 E4B failed on a kernel too large for the RTX, fixed 5 Dec, restarts when Granite ends"},
         {"name": "Second split with other conditions held out (Extended Data Fig. 9)", "status": "not planned"}
       ]
     }

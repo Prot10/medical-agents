@@ -51,8 +51,9 @@ def row(path: str, summary: dict, campaigns: dict) -> dict:
     label = SEED.sub("", rest)
     split = entry["split"]
     if split == "from label":
-        split = {"validation": "validation", "train60": "train (60 cases)", "train": "train", "test": "test",
-                 "thinking": "validation"}[label.split("/")[0]]
+        names = {"validation": "validation", "val": "validation", "train60": "train (60 cases)", "train": "train",
+                 "test": "test", "thinking": "validation"}
+        split = next(names[part] for part in label.split("/") if part in names)
     if label == "gate":
         split = "train (5 cases)"
     reason = next((why for prefix, why in (entry.get("invalid") or {}).items() if label.startswith(prefix)), "")
@@ -81,7 +82,7 @@ def main() -> None:
     campaigns = yaml.safe_load((HERE / "campaigns.yaml").read_text())
     rows = [row(path, summary, campaigns) for path, summary in summaries(list(campaigns), args.runs).items()]
     rows.sort(key=lambda item: (item["campaign"], item["label"], item["seed"]))
-    missing = set(campaigns) - {item["campaign"] for item in rows}
+    missing = {name for name, entry in campaigns.items() if not entry.get("pending")} - {item["campaign"] for item in rows}
     if missing:
         raise SystemExit(f"no summary found for {sorted(missing)}")
     write("runs.csv", rows)
