@@ -37,12 +37,14 @@ command wraps both (`cern help`). In short, to choose:
   `UV_NO_MODIFY_PATH=1`. Not yet checked from a session: write access to
   `/eos/project-d/diagbox` and a vLLM serve of the panel models.
 - **AI gateway aigw.cern.ch** (OpenAI and Anthropic APIs, key in `~/.config/cern-ml/aigw.key`):
-  CERN-hosted gpt-oss-20b, glm-5.3-flash-int4, gemma-4-12b-it-qat-w4a16-ct, hf-qwen3-32b-awq,
-  qwen3.8-27b-fp16 and two embedding models; `GLM-5.3-FP8-VERTEX` and
-  `MIMO-V2.6-FLASH-MOPD-VERTEX` run on Google Vertex AI (europe-west4), so prompts leave CERN.
-  None of the panel models (Qwen3.5-9B, Granite 4.1 8B, Gemma 4 E4B) is served there, and CERN IT
-  changes the list over time (6 months notice, 2 weeks for previews). Every model returns
-  logprobs with top-5 alternatives; tool calling works on all seven.
+  all CERN-hosted (list of 6 Dec 2026): chat gpt-oss-20b, glm-5.3-flash-int4,
+  gemma-4-12b-it-qat-w4a16-ct, hf-qwen3-32b-awq, qwen3.8-27b-fp16, qwen3.8-flash-next-int4 and d3
+  (decision model); embeddings e5-large-v2, embeddinggemma-300m, embeddinggemma-2; speech-to-text
+  qwen3-asr-1.7b. The Vertex AI models (`GLM-5.3-FP8-VERTEX`, `MIMO-V2.6-FLASH-MOPD-VERTEX`) are no
+  longer listed. None of the panel models (Qwen3.5-9B, Granite 4.1 8B, Gemma 4 E4B) is served there,
+  and CERN IT changes the list over time (6 months notice, 2 weeks for previews); check
+  `GET /v1/models` before relying on it. Logprobs (top-5) and tool calling were verified on 21 Oct
+  on the chat models then listed; not yet on qwen3.8-flash-next-int4.
 - **Network**: on site or on eduVPN everything is direct from the Mac. Off site without VPN the
   gateway, ml.cern.ch SSH and kubectl are firewalled; `~/.ssh/config` and `cern` then go through
   lxtunnel (2FA once per 12 h).
