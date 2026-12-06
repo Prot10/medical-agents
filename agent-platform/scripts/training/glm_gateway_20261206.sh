@@ -8,8 +8,11 @@
 # written to the EOS home workspace only. Concurrency: 3 seeds at once, 3 cases each (skill cern-ai-gateway: 8 parallel
 # workers are fine on the gateway).
 # Usage (rockhopper, tmux): R=~/projects/ma-glm_<sha> bash glm_gateway_20261206.sh. Ends with GLM_EXIT in $L/status.txt.
+# RERUN=1 (6 Dec 2026, no cost cap): resume the finished runs and play again only the episodes ended by the old
+# USD cost cap or by a client timeout (benchmark --rerun-failures); needs a tree from 32d19be7 on.
 set -uo pipefail
-SEEDS=${SEEDS:-0 1 2} KEY=glm-5.3-flash
+SEEDS=${SEEDS:-0 1 2} KEY=glm-5.3-flash RERUN=${RERUN:-}
+X=(); [ -n "$RERUN" ] && X=(--rerun-failures cost_cap timeout)
 R=${R:?source tree}
 W=/eos/user/a/aprotani/physionet/work/mimic-neuro/out
 DATA=$W/eval_20261109/dataset
@@ -25,16 +28,16 @@ cd "$R" || { mark "GLM_EXIT=no-tree"; exit 1; }
 for arm in policy-$KEY:untrained policy-$KEY-single:single; do
   p=${arm%%:*} name=${arm#*:}
   for s in $SEEDS; do
-    d=$T/$name/seed-$s; [ -f "$d/summary.json" ] && continue; mkdir -p "$d"
+    d=$T/$name/seed-$s; [ -z "$RERUN" ] && [ -f "$d/summary.json" ] && continue; mkdir -p "$d"
     ( nice -n 10 $PY -m neuroagent.evaluation.benchmark --profile "$p" --split test --seed "$s" \
-        --concurrency 3 --allow-draft-policies --resume --output "$d" > "$d.log" 2>&1
+        --concurrency 3 --allow-draft-policies --resume "${X[@]}" --output "$d" >> "$d.log" 2>&1
       mark "test $KEY/$name seed=$s exit=$?" ) &
   done
   wait
   for s in $SEEDS; do
-    d=$MOUT/$KEY-$name/seed-$s; [ -f "$d/summary.json" ] && continue; mkdir -p "$d"
+    d=$MOUT/$KEY-$name/seed-$s; [ -z "$RERUN" ] && [ -f "$d/summary.json" ] && continue; mkdir -p "$d"
     ( nice -n 10 $PY -m neuroagent.evaluation.benchmark --dataset-dir "$DATA" --all --profile "$p" \
-        --seed "$s" --concurrency 3 --allow-draft-policies --resume --output "$d" > "$d.log" 2>&1
+        --seed "$s" --concurrency 3 --allow-draft-policies --resume "${X[@]}" --output "$d" >> "$d.log" 2>&1
       mark "mimic $KEY-$name seed=$s exit=$?" ) &
   done
   wait
