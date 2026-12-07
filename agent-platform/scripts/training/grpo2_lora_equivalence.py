@@ -114,6 +114,9 @@ def phase_peft(args) -> None:
 
         snapshot = Path(snapshot_download(hf_id, local_files_only=True))
         for extra in snapshot.glob("*.json"):
+            # Never the base's weight index: it names the base's shards, not the files save_pretrained wrote.
+            if extra.name.endswith(".index.json"):
+                continue
             if not (work / "merged" / extra.name).exists():
                 shutil.copy(extra, work / "merged" / extra.name)
     print(f"peft: {len(sequences)} sequences, {sum(len(p) for p in peft)} tokens, {n_tensors} adapter tensors on {len(targeted)} modules")
