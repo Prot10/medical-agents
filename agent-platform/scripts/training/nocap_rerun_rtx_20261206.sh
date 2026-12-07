@@ -57,8 +57,11 @@ print(" ".join(args))
 EOF
 python -c "from neuroagent.model_registry import HF_TO_KEY" 2>/dev/null || { mark "NOCAP_EXIT=registry-name"; exit 1; }
 
+# ONLY_ED4=1: only the Extended Data Fig. 4 models (7 Dec 2026, resuming after the hang on Granite ED4).
+if [ -z "$ONLY_ED4" ]; then
 mark "waiting for the gpt-oss-120b diagnosis"
 until grep -q GPTOSS_DIAG_EXIT= /tmp/gptossdiag/status.txt 2>/dev/null; do sleep 120; done
+fi
 until [ "$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -1)" -lt 2000 ]; do sleep 30; done
 
 S=
@@ -100,11 +103,14 @@ replay() {  # replay VENV RUNDIR...: every seed directory with episodes to play 
         --resume --rerun-failures cost_cap timeout --output "$d" >> "$d.nocap.log" 2>&1
       rc=$?; mark "replayed $(wc -l < "$d/.nocap_episodes" | tr -d ' ') episodes of ${d#/eos/} exit=$rc" ) &
   done
-  wait $(jobs -p | grep -vx "$S") 2>/dev/null
+  # An empty list would make `wait` wait for the server too, forever (7 Dec 2026: Granite ED4 had nothing to replay).
+  local p; p=$(jobs -p | grep -vx "$S")
+  [ -z "$p" ] || wait $p 2>/dev/null
 }
 seeds() { for x in "$@"; do ls -d "$x"/seed-* "$x"-s[0-9] 2>/dev/null | grep -v '\.log$'; done; }
 
 B=$RUNS/baselines_test_20261125 E1=$CK/paper-e1
+if [ -z "$ONLY_ED4" ]; then
 # Qwen3.5-9B with the adapters of the affected rows (served names as in the original runs).
 serve qwen3.5-9b $VB 0.90 64 outcome-s2=$E1/qwen3.5-9b/outcome/seed-2/adapters/checkpoint-50 \
     checkpoint-200=$E1/qwen3.5-9b-policy-p06/policy/seed-1/adapters/checkpoint-200 \
@@ -126,6 +132,7 @@ for spec in granite-4.1-8b:0.90:64:"$B/granite-4.1-8b/untrained $M/granite-4.1-8
   replay $VB $(seeds $dirs); stop
 done
 serve qwen4-35b $VQ 0.90 64 && { replay $VQ $(seeds $B/qwen4-35b/untrained $M/qwen4-35b-untrained); stop; }
+fi
 # Extended Data Fig. 4: the untrained model and its chosen checkpoint (served name = checkpoint, as in the runs).
 for m in gemma-4-e4b granite-4.1-8b qwen3.5-4b; do
   best=$(python -c "import json;print(json.load(open('$RUNS/ed4_$m-policy-p06/seed-1/val/selection.json'))['selected'])" 2>/dev/null)
