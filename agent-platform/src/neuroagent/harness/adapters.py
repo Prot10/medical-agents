@@ -98,9 +98,12 @@ def _validate(action: ClinicalAction, allowed: set[str], *, require_assessment: 
 class NativeToolModelAdapter:
     adapter_id = "native-tools"
 
-    def __init__(self, client: LLMClient) -> None:
+    def __init__(self, client: LLMClient, *, text_assessment: bool = False) -> None:
         self.client = client
         self.model_id = client.model
+        # gpt-oss-120b only (Andrea, 7 Dec 2026): it orders tests with function calls but writes its final
+        # assessment as a JSON object in the message text; that text, parsed as is, is its assessment.
+        self.text_assessment = text_assessment
 
     def next_action(
         self,
@@ -141,6 +144,8 @@ class NativeToolModelAdapter:
         except LLMResponseDecodeError as exc:
             raise ActionDecodeError(str(exc)) from exc
         calls = response.tool_calls
+        if not calls and self.text_assessment and response.content:
+            return self._text_assessment(response)
         if not calls:
             raise ActionDecodeError(
                 "no function call in the response; a prose answer is not an action"
@@ -173,6 +178,32 @@ class NativeToolModelAdapter:
             completion_tokens=_usage(response, "completion_tokens"),
             latency_seconds=response.latency_seconds,
             plugin_payload=payload,
+        )
+
+    def _text_assessment(self, response: Any) -> ModelTurn:
+        """The message text as the assessment: one JSON object with the submit_assessment arguments.
+
+        Nothing is repaired: text that is not such an object, or fails the schema, is an invalid action.
+        """
+        try:
+            arguments = json.loads(response.content.strip())
+        except json.JSONDecodeError as exc:
+            raise ActionDecodeError(
+                "no function call in the response and the text is not a JSON assessment "
+                f"(response began: {response.content[:160]!r})"
+            ) from exc
+        if not isinstance(arguments, dict):
+            raise ActionDecodeError("no function call in the response and the text is not a JSON object")
+        try:
+            action = SubmitAssessment(**_decode_text_values(arguments, _SUBMIT_PARAMETERS))
+        except ValidationError as exc:
+            raise ActionDecodeError(str(exc)) from exc
+        return ModelTurn(
+            action=action,
+            prompt_tokens=_usage(response, "prompt_tokens"),
+            completion_tokens=_usage(response, "completion_tokens"),
+            latency_seconds=response.latency_seconds,
+            plugin_payload={"adapter.text_assessment": True},
         )
 
     def discuss(self, messages: list[dict[str, Any]], *, max_tokens: int) -> tuple[str, int, int]:

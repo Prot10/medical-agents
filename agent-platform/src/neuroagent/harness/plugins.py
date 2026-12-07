@@ -49,7 +49,7 @@ def _model_plugin(entry: Mapping[str, Any]) -> Plugin:
             ),
             timeout=float(config.get("timeout", 300.0)),
         )
-        return NativeToolModelAdapter(client)
+        return NativeToolModelAdapter(client, text_assessment=bool(entry.get("text_assessment")))
 
     return Plugin(
         plugin_id=f"model.{entry['key']}",

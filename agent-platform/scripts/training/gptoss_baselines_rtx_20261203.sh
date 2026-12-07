@@ -15,7 +15,7 @@ W=/eos/user/a/aprotani/physionet/work/mimic-neuro/out
 DATA=$W/eval_20261109/dataset
 MOUT=$W/eval_20261202
 TOUT=/eos/project-d/diagbox/dvc/aprotani/medical-agents/runs/baselines_test_20261125
-L=/tmp/gptoss T=/tmp/bl/$KEY
+L=${L:-/tmp/gptoss} T=/tmp/bl/$KEY  # L: a fresh status folder for a second attempt (7 Dec 2026)
 export HF_HOME=/tmp/hf TOKENIZERS_PARALLELISM=false
 export VLLM_CACHE_ROOT=/tmp/vllm-cache TRITON_CACHE_DIR=/tmp/triton TORCHINDUCTOR_CACHE_DIR=/tmp/inductor VLLM_VENV=$V
 export VLLM_CUDART_SO_PATH=$V/lib/python3.12/site-packages/nvidia/cu13/lib/libcudart.so.13

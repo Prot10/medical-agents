@@ -185,6 +185,9 @@ AVAILABLE_MODELS: list[dict] = [
         # Model card / openai/gpt-oss README: temperature 1.0, top_p 1.0. Reasoning effort is a
         # request field (low / medium / high, card default medium); "low" by Andrea's choice.
         "request_defaults": {"temperature": 1.0, "top_p": 1.0, "reasoning_effort": "low"},
+        # It writes the final assessment as JSON text instead of calling submit_assessment (diagnosis of 6 Dec:
+        # 0 of 60 episodes completed); that text is taken as its assessment (Andrea, 7 Dec 2026).
+        "text_assessment": True,
     },
     {
         "key": "medgemma-2-26b",

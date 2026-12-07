@@ -384,3 +384,17 @@ Both, with different roles.
   episodes, `APITimeoutError` with 90 episodes in parallel on one 27B server): replayed the same way
   (`--rerun-failures timeout`) at a lower concurrency.
 - The review app's agent mode takes its limits from `policy-qwen3.5-9b`, so it has no cost cap from its next deploy.
+
+## gpt-oss-120b: its final text is its assessment (7 Dec 2026, Andrea)
+
+The diagnosis of 6 Dec (20 validation cases, three ways of serving the model: Chat Completions as every model,
+the chain of thought passed back after tool calls, vLLM's Responses API) completed 0 of 60 episodes. gpt-oss-120b
+orders tests with function calls but writes its final assessment as a JSON object in the message text instead of
+calling `submit_assessment`. Andrea, 7 Dec: use that final text as its answer. The adapter takes the text as the
+assessment for gpt-oss-120b only (`text_assessment` in `model_registry.py`), parsed as it is: one JSON object with
+the `submit_assessment` arguments, validated by the same schema. Nothing is repaired (no code fences removed, no
+words turned into numbers); anything else stays an invalid action, retried with a correction as for every model,
+and each accepted text is marked by a `adapter.text_assessment` event so the share can be reported. In the
+diagnosis logs (Chat Completions) 24 of 52 text answers were valid assessments; 21 gave the confidence of a
+differential as a word ("low", "moderate", "high") instead of a number and 7 were prose. The runs use the standard
+set-up of 3 Dec (policy prompt, untrained, 3 seeds, test and MIMIC) on Chat Completions, like every other model.
