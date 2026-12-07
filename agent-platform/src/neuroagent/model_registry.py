@@ -188,6 +188,9 @@ AVAILABLE_MODELS: list[dict] = [
         # It writes the final assessment as JSON text instead of calling submit_assessment (diagnosis of 6 Dec:
         # 0 of 60 episodes completed); that text is taken as its assessment (Andrea, 7 Dec 2026).
         "text_assessment": True,
+        # It often gives a differential's confidence as a word ("low"); that value is dropped and the hypothesis kept
+        # (Andrea, 7 Dec 2026; the field is optional and unscored). Smoke of 7 Dec: 1 of 2 episodes failed on it.
+        "drop_word_confidence": True,
     },
     {
         "key": "medgemma-2-26b",

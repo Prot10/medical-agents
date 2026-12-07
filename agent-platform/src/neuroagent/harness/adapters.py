@@ -79,6 +79,23 @@ def _usage(response: Any, key: str) -> int:
     return int(response.usage.get(key, 0))
 
 
+def _drop_word_confidence(arguments: dict[str, Any]) -> tuple[dict[str, Any], int]:
+    """Remove each differential confidence that is a string Pydantic cannot read as a number."""
+    differential = arguments.get("differential")
+    if not isinstance(differential, list):
+        return arguments, 0
+    dropped, kept = 0, []
+    for item in differential:
+        if isinstance(item, dict) and isinstance(item.get("confidence"), str):
+            try:
+                float(item["confidence"])
+            except ValueError:
+                item = {key: value for key, value in item.items() if key != "confidence"}
+                dropped += 1
+        kept.append(item)
+    return {**arguments, "differential": kept}, dropped
+
+
 def _final_turn(correction: str | None) -> str:
     """Models given full evidence tend to conclude in prose; the final turn must say what to call."""
     instruction = "This is the final turn: call submit_assessment now with the structured assessment."
@@ -98,12 +115,17 @@ def _validate(action: ClinicalAction, allowed: set[str], *, require_assessment: 
 class NativeToolModelAdapter:
     adapter_id = "native-tools"
 
-    def __init__(self, client: LLMClient, *, text_assessment: bool = False) -> None:
+    def __init__(
+        self, client: LLMClient, *, text_assessment: bool = False, drop_word_confidence: bool = False
+    ) -> None:
         self.client = client
         self.model_id = client.model
         # gpt-oss-120b only (Andrea, 7 Dec 2026): it orders tests with function calls but writes its final
         # assessment as a JSON object in the message text; that text, parsed as is, is its assessment.
         self.text_assessment = text_assessment
+        # gpt-oss-120b only (Andrea, 7 Dec 2026): a differential confidence written as a word ("low") is dropped,
+        # the hypothesis kept; the field is optional and no score reads it.
+        self.drop_word_confidence = drop_word_confidence
 
     def next_action(
         self,
@@ -156,6 +178,9 @@ class NativeToolModelAdapter:
         call = calls[0]
         schemas = {item["function"]["name"]: item["function"]["parameters"] for item in tools}
         arguments = _decode_text_values(call.arguments, schemas.get(call.name, {}))
+        dropped = 0
+        if call.name == SUBMIT_NAME and self.drop_word_confidence:
+            arguments, dropped = _drop_word_confidence(arguments)
         try:
             action = (
                 SubmitAssessment(**arguments)
@@ -170,6 +195,8 @@ class NativeToolModelAdapter:
             require_assessment=require_assessment,
         )
         payload = {}
+        if dropped:
+            payload["adapter.dropped_confidence"] = dropped
         if react and response.content and response.content.strip():
             payload["react.rationale"] = response.content.strip()
         return ModelTurn(
@@ -194,16 +221,22 @@ class NativeToolModelAdapter:
             ) from exc
         if not isinstance(arguments, dict):
             raise ActionDecodeError("no function call in the response and the text is not a JSON object")
+        arguments, dropped = _decode_text_values(arguments, _SUBMIT_PARAMETERS), 0
+        if self.drop_word_confidence:
+            arguments, dropped = _drop_word_confidence(arguments)
         try:
-            action = SubmitAssessment(**_decode_text_values(arguments, _SUBMIT_PARAMETERS))
+            action = SubmitAssessment(**arguments)
         except ValidationError as exc:
             raise ActionDecodeError(str(exc)) from exc
+        payload: dict[str, Any] = {"adapter.text_assessment": True}
+        if dropped:
+            payload["adapter.dropped_confidence"] = dropped
         return ModelTurn(
             action=action,
             prompt_tokens=_usage(response, "prompt_tokens"),
             completion_tokens=_usage(response, "completion_tokens"),
             latency_seconds=response.latency_seconds,
-            plugin_payload={"adapter.text_assessment": True},
+            plugin_payload=payload,
         )
 
     def discuss(self, messages: list[dict[str, Any]], *, max_tokens: int) -> tuple[str, int, int]:

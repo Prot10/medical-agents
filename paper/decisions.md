@@ -398,3 +398,11 @@ and each accepted text is marked by a `adapter.text_assessment` event so the sha
 diagnosis logs (Chat Completions) 24 of 52 text answers were valid assessments; 21 gave the confidence of a
 differential as a word ("low", "moderate", "high") instead of a number and 7 were prose. The runs use the standard
 set-up of 3 Dec (policy prompt, untrained, 3 seeds, test and MIMIC) on Chat Completions, like every other model.
+
+Second rule for gpt-oss-120b (7 Dec 2026, Andrea). The smoke run with the text rule completed 1 of 2 episodes: the other
+gave the confidence of its differential diagnoses as words ("low") twice and ran out of corrections. Andrea, 7 Dec,
+chose to drop that value: a differential confidence that is a word is removed and the hypothesis kept, for
+gpt-oss-120b only (`drop_word_confidence` in `model_registry.py`), whether the assessment comes as text or as a
+`submit_assessment` call. The field is optional and no score reads it; the main confidence is untouched and a word
+there stays invalid. Each drop is counted in an `adapter.dropped_confidence` event. Not chosen: mapping the words to
+numbers (no source for the values), or keeping the rule strict and reporting about half of the episodes as failed.
