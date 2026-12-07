@@ -158,10 +158,12 @@ class RemoteRollouts:
         result = read_json(result_path)
         if result.get("error"):
             raise RuntimeError(f"rollout worker failed on {request_id}:\n{result['error']}")
+        if result["stats"].get("adapter") != str(self.adapter):
+            raise RuntimeError(f"rollout {request_id} used adapter {result['stats'].get('adapter')}, not {self.adapter}")
         episodes = decode_episodes(result["episodes"])
         if [episode.events[0].case_id for episode, _ in episodes] != [case.case_id for case in cases]:
             raise RuntimeError(f"rollout result {request_id} does not follow the requested case order")
-        stats = dict(result["stats"])
+        stats = {k: v for k, v in result["stats"].items() if k not in ("adapter",)}
         stats["wait_seconds"] = time.perf_counter() - started
         stats["template_kwargs"] = dict(self.spec["request"].get("chat_template_kwargs", {}))
         return episodes, stats
@@ -212,6 +214,7 @@ def handle(box: Mailbox, request_path: Path, cases: dict[str, NeuroBenchCase], p
         if changed:
             raise ValueError(f"the worker's cases differ from the trainer's: {changed}")
         episodes, stats = play([cases[cid] for cid in request["case_ids"]], Path(request["adapter"]), lora_id)
+        stats = {**stats, "adapter": request["adapter"], "lora_id": lora_id}
         write_json(result_path, {"id": request["id"], "episodes": encode_episodes(episodes), "stats": stats}, compress=True)
     except Exception:  # the trainer raises it; the worker keeps serving
         write_json(result_path, {"id": request["id"], "error": traceback.format_exc()}, compress=True)
