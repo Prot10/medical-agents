@@ -43,6 +43,7 @@ from ..evaluation.outcome_reward import OutcomeReward
 from ..evaluation.policy_reward import UNJUSTIFIED_PENALTY, ClinicalPolicyReward
 from ..harness.adapters import SUBMIT_TOOL, NativeToolModelAdapter
 from .storage import WEIGHTS_ROOT, require_eos
+from .records import TurnRecord
 from ..harness.context import transcript
 from ..harness.environment import NeuroBenchEnvironment
 from ..harness.interfaces import RunContext
@@ -86,6 +87,7 @@ logger = logging.getLogger(__name__)
 PACK_ROWS = int(os.environ.get("GRPO_PACK_ROWS", "4"))
 
 ADAPTER_FILES = ("adapter_config.json", "adapter_model.safetensors")
+LORA_RANK = 16
 
 
 
@@ -108,7 +110,10 @@ _SAMPLING_METRICS = (
     "sampling/importance_sampling_ratio/min", "sampling/importance_sampling_ratio/mean", "sampling/importance_sampling_ratio/max",
 )
 
-TOOL_PARSERS = {"qwen3.5-9b": "qwen3_coder", "qwen3.5-4b": "qwen3_coder", "granite-4.1-8b": "granite4", "gemma-4-e4b": "gemma4"}
+TOOL_PARSERS = {
+    "qwen3.5-9b": "qwen3_coder", "qwen3.5-4b": "qwen3_coder", "granite-4.1-8b": "granite4", "gemma-4-e4b": "gemma4",
+    "qwen3.5-27b": "qwen3_coder",  # as served (serve_model.sh)
+}
 REWARD_COMPONENTS = (
     "diagnosis", "required_action_coverage", "required_action_coverage_exact", "tool_accuracy", "safety", "stopping",
 )
@@ -117,18 +122,6 @@ REWARD_COMPONENTS = (
 # --------------------------------------------------------------------------------------------------
 # Rollout: the benchmark harness driven by the colocated engine, one turn-synchronous batch at a time
 # --------------------------------------------------------------------------------------------------
-
-
-@dataclass
-class TurnRecord:
-    prompt_text: str
-    prompt_ids: list[int]
-    token_ids: list[int]
-    logprobs: list[float]
-    raw_text: str
-    messages: list[dict[str, Any]]
-    tools: list[dict[str, Any]]
-    finish_reason: str
 
 
 @dataclass
@@ -149,7 +142,9 @@ class BatchedEngineClient:
     call is recorded so the training sequence can be assembled from the tokens the model produced.
     """
 
-    def __init__(self, llm, tokenizer, parser_name: str, request: dict[str, Any], *, max_tokens: int) -> None:
+    def __init__(
+        self, llm, tokenizer, parser_name: str, request: dict[str, Any], *, max_tokens: int, lora_request=None,
+    ) -> None:
         from vllm import SamplingParams
         from vllm.entrypoints.openai.chat_completion.protocol import ChatCompletionRequest
         from vllm.tool_parsers import ToolParserManager
@@ -174,6 +169,8 @@ class BatchedEngineClient:
             structured_outputs=probe.structured_outputs,
         )
         self.model = "colocated"
+        # The two-GPU run samples with the trainer's adapter loaded as a LoRA in the rollout engine.
+        self.lora_request = lora_request
         self.records: dict[int, list[TurnRecord]] = defaultdict(list)
         self.engine_steps = 0
         self.max_inflight = 0
@@ -220,7 +217,11 @@ class BatchedEngineClient:
                 prompt = self.render(item)
                 request_id = f"{item.thread}-{submitted}"
                 submitted += 1
-                self.engine.add_request(request_id, prompt, self.sampling)
+                lora = getattr(self, "lora_request", None)
+                if lora is None:
+                    self.engine.add_request(request_id, prompt, self.sampling)
+                else:
+                    self.engine.add_request(request_id, prompt, self.sampling, lora_request=lora)
                 inflight[request_id] = (item, prompt, time.perf_counter())
             if not inflight:
                 continue
@@ -469,6 +470,7 @@ def build_trainer(
     loss_type: str = "dapo",
     num_iterations: int = 1,
     lr_schedule: str = "constant_with_warmup",
+    rollout_mailbox: str | None = None,
 ):
     import torch
     from datasets import Dataset
@@ -504,7 +506,21 @@ def build_trainer(
             sync_seconds.append(time.perf_counter() - started)
 
     sync_seconds: list[float] = []
-    grpo_module.VLLMGeneration = Engine
+    remote = None  # set below when the rollouts run on another GPU (remote_rollout)
+
+    class RemoteGeneration:
+        """Two GPUs: no engine here. TRL's weight sync before each rollout publishes the LoRA adapter
+        for the rollout worker instead of merging it into a colocated engine."""
+
+        enable_sleep_mode = False
+
+        def __init__(self, *args_, model=None, **kwargs):
+            self.model = model
+
+        def sync_weights(self):
+            sync_seconds.append(remote.publish_adapter(self.model))
+
+    grpo_module.VLLMGeneration = Engine if rollout_mailbox is None else RemoteGeneration
     import trl.generation.vllm_generation as vllm_generation_module
     from vllm import LLM as _LLM
 
@@ -539,6 +555,15 @@ def build_trainer(
     request = {**entry["request_defaults"], "temperature": rollout_temperature or entry["request_defaults"].get("temperature") or 1.0}
     if request["temperature"] <= 0:
         request["temperature"] = 1.0
+    if rollout_mailbox is not None:
+        from ..datasets import DEFAULT_DATASET_VERSION as dataset_version
+        from .remote_rollout import RemoteRollouts
+
+        remote = RemoteRollouts(rollout_mailbox, {
+            "model_key": model_key, "dataset_version": dataset_version, "request": request,
+            "concurrent_episodes": concurrent_episodes, "max_completion_tokens": max_completion_tokens,
+            "max_turns": max_turns, "max_cost_usd": max_cost_usd, "max_model_len": 32768, "lora_rank": LORA_RANK,
+        })
     case_by_prompt = {transcript(case, ClinicalEpisode())[1]["content"]: case for case in cases.values()}
     dataset = Dataset.from_list(
         [{"prompt": transcript(case, ClinicalEpisode()), "case_id": case.case_id} for case in train_cases]
@@ -771,7 +796,8 @@ def build_trainer(
         with open(Path(output_dir, "logp_disagreement.jsonl"), "a") as handle:
             handle.write("".join(json.dumps(row) + "\n" for row in rows))
 
-    def rollout_func(prompts, trainer):
+    def generate_colocated(trainer, batch_cases):
+        """One GPU: the policy goes to the CPU while the colocated engine plays the episodes."""
         engine = trainer.vllm_generation
         llm = engine.llm
         model = trainer.model
@@ -782,8 +808,6 @@ def build_trainer(
             llm.wake_up(tags=["kv_cache"])
         swap_out_seconds = time.perf_counter() - phase
         client = BatchedEngineClient(llm, tokenizer, TOOL_PARSERS[model_key], request, max_tokens=max_completion_tokens)
-        batch_cases = [case_by_prompt[prompt[1]["content"]] for prompt in prompts]
-        logger.info("cases in prompt order %s", [case.case_id for case in batch_cases])
         started = time.perf_counter()
         episodes = run_episodes(client, batch_cases, max_turns=max_turns, max_cost_usd=max_cost_usd)
         rollout_seconds = time.perf_counter() - started
@@ -792,7 +816,21 @@ def build_trainer(
             llm.sleep(level=2)
         torch.cuda.empty_cache()
         model.to(device)
-        swap_in_seconds = time.perf_counter() - phase
+        stats = {
+            "template_kwargs": client.template_kwargs, "engine_steps": client.engine_steps,
+            "max_inflight": client.max_inflight, "rollout_seconds": rollout_seconds,
+            "swap_out_seconds": swap_out_seconds, "swap_in_seconds": time.perf_counter() - phase,
+        }
+        return episodes, stats
+
+    def rollout_func(prompts, trainer):
+        batch_cases = [case_by_prompt[prompt[1]["content"]] for prompt in prompts]
+        logger.info("cases in prompt order %s", [case.case_id for case in batch_cases])
+        if remote is None:
+            episodes, stats = generate_colocated(trainer, batch_cases)
+        else:
+            episodes, stats = remote.rollout(trainer.state.global_step, batch_cases)
+        rollout_seconds = stats["rollout_seconds"]
 
         output = {"prompt_ids": [], "completion_ids": [], "logprobs": [], "env_mask": [], "episode": []}
         trainer._env_masks = {}
@@ -802,7 +840,7 @@ def build_trainer(
         rollout_dir.mkdir(exist_ok=True)
         rows = []
         for episode, records in episodes:
-            sequence = assemble_sequence(tokenizer, records, client.template_kwargs)
+            sequence = assemble_sequence(tokenizer, records, stats["template_kwargs"])
             truncated = sum(record.finish_reason == "length" for record in records)
             truncated_turns += truncated
             if truncated:
@@ -846,8 +884,8 @@ def build_trainer(
             handle.write("".join(json.dumps(row) + "\n" for row in rows))
         generated = sum(sum(t["tokens"] for t in row["raw_turns"]) for row in rows)
         trainer._log_metric("rollout/generated_tokens_per_second", generated / max(rollout_seconds, 1e-6))
-        trainer._log_metric("rollout/engine_steps", float(client.engine_steps))
-        trainer._log_metric("rollout/max_inflight", float(client.max_inflight))
+        trainer._log_metric("rollout/engine_steps", float(stats["engine_steps"]))
+        trainer._log_metric("rollout/max_inflight", float(stats["max_inflight"]))
         trainer._log_metric("rollout/completed_rate", sum(row["status"] == "run.completed" for row in rows) / len(rows))
         trainer._log_metric("rollout/truncated_turns_per_episode", truncated_turns / len(episodes))
         trainer._log_metric("rollout/seconds", rollout_seconds)
@@ -855,10 +893,11 @@ def build_trainer(
         trainer._log_metric("rollout/conditioning_mismatch_rate", mismatches / max(1, turns))
         trainer._log_metric("rollout/correction_turn_rate", corrections / max(1, turns))
         trainer._log_metric("rollout/rerender_mismatch_rate", rerenders / max(1, turns))
-        trainer._log_metric("rollout/swap_out_seconds", swap_out_seconds)
+        for key in ("swap_out_seconds", "swap_in_seconds", "adapter_load_seconds", "wait_seconds"):
+            if key in stats:
+                trainer._log_metric(f"rollout/{key}", stats[key])
         if sync_seconds:
             trainer._log_metric("rollout/sync_weights_seconds", sync_seconds.pop())
-        trainer._log_metric("rollout/swap_in_seconds", swap_in_seconds)
         if rerender_example is not None:
             with open(Path(output_dir, "rerender_examples.jsonl"), "a") as handle:
                 handle.write(json.dumps({"step": trainer.state.global_step, "raw": rerender_example[0], "rendered": rerender_example[1]}) + "\n")
@@ -917,7 +956,7 @@ def build_trainer(
         vllm_mode="colocate",
         vllm_enable_sleep_mode=True,
         vllm_gpu_memory_utilization=vllm_gpu_memory_utilization,
-        vllm_max_model_length=32768,
+        vllm_max_model_length=32768,  # the remote worker's max_model_len too (RemoteRollouts spec)
         reward_weights=[1.0] + [0.0] * (len(REWARD_COMPONENTS) + 1),
         logging_steps=1,
         save_strategy="steps",
@@ -932,7 +971,7 @@ def build_trainer(
         args=config,
         train_dataset=dataset,
         processing_class=tokenizer,
-        peft_config=LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, target_modules=LORA_TARGETS, task_type="CAUSAL_LM"),
+        peft_config=LoraConfig(r=LORA_RANK, lora_alpha=32, lora_dropout=0.05, target_modules=LORA_TARGETS, task_type="CAUSAL_LM"),
         rollout_func=rollout_func,
         callbacks=[JsonlLog(), KeepAdapters()],
     )
@@ -975,6 +1014,8 @@ def main() -> None:
     parser.add_argument("--no-prefix-sharing", action="store_true", help="train one row at a time even when the group prompt could be shared")
     parser.add_argument("--verify-packing", action="store_true", help="also compute per-row log-probs on the first batch and log the gap")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--rollout-mailbox", help="EOS directory shared with a rollout worker on another GPU "
+                        "(python -m neuroagent.training.remote_rollout); without it the rollouts run on this GPU")
     parser.add_argument("--resume", action="store_true", help="continue from the latest checkpoint-* in --weights-dir, if any")
     parser.add_argument("--allow-draft-policies", action="store_true")
     parser.add_argument("--reward", choices=["policy", "outcome"], default="policy",
@@ -1035,6 +1076,7 @@ def main() -> None:
         loss_type=args.loss_type,
         num_iterations=args.num_iterations,
         lr_schedule=args.lr_schedule,
+        rollout_mailbox=str(require_eos(args.rollout_mailbox)) if args.rollout_mailbox else None,
     )
     resume = None
     if args.resume:
