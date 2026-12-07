@@ -71,17 +71,32 @@ MODELS = {
     "llama-70b": ("llama_rerun_20261129", "llama-3.3-70b/untrained"),
     "llama-70b-rules": ("llama_rerun_20261129", "llama-3.3-70b/rules"),
     "llama-70b-panel": ("llama_rerun_20261129", "llama-3.3-70b/panel"),
+    "qwen3.5-27b": ("baselines_test_20261125", "qwen3.5-27b/untrained"),
+    "qwen3.5-27b-rules": ("baselines_test_20261125", "qwen3.5-27b/rules"),
+    "qwen3.5-27b-panel": ("baselines_test_20261125", "qwen3.5-27b/panel"),
+    "medgemma-26b": ("baselines_test_20261125", "medgemma-2-26b/untrained"),
+    "qwen4-35b": ("baselines_test_20261125", "qwen4-35b/untrained"),
+    "gpt-oss-120b": ("baselines_test_20261125", "gpt-oss-120b/untrained"),
+    "glm-5.3-flash": ("baselines_test_20261125", "glm-5.3-flash/untrained"),
+    "glm-5.3-flash-single": ("baselines_test_20261125", "glm-5.3-flash/single"),
+    "qwen-free-order": ("free_order_test_20261203", "untrained"),
+    "qwen-A-free-order": ("free_order_test_20261203", "policy-p06"),
+    "qwen-B1-free-order": ("free_order_test_20261203", "outcome-s1"),
+    "qwen-B2-free-order": ("free_order_test_20261203", "outcome-s2"),
 }
 # Families of paired comparisons (Benjamini-Hochberg within each): (figure, [(model, reference), ...]).
 FAMILIES = {
     "fig3: the two rewards": [("qwen-A", "qwen-untrained"), ("qwen-B1", "qwen-untrained"),
                               ("qwen-B2", "qwen-untrained"), ("qwen-A", "qwen-B1"), ("qwen-A", "qwen-B2")],
     "fig6: where the gain comes from": [("qwen-A", "qwen-rules"), ("qwen-A", "qwen-sft"), ("qwen-A", "qwen-panel"),
+                                        ("qwen-A", "qwen3.5-27b"), ("qwen-A", "qwen3.5-27b-rules"),
+                                        ("qwen-A", "qwen3.5-27b-panel"),
                                         ("qwen-A", "qwen3.8-27b"), ("qwen-A", "qwen3.8-27b-rules"),
                                         ("qwen-A", "qwen3.8-27b-panel")],
     "fig2: untrained models against Qwen3.5-9B": [(m, "qwen-untrained") for m in
-                                                  ("gemma-e4b", "granite-8b", "qwen3.8-27b", "gemma-31b",
-                                                   "granite-30b", "llama-70b")],
+                                                  ("gemma-e4b", "granite-8b", "qwen3.5-27b", "qwen3.8-27b", "gemma-31b",
+                                                   "granite-30b", "llama-70b", "gpt-oss-120b", "medgemma-26b",
+                                                   "qwen4-35b", "glm-5.3-flash", "glm-5.3-flash-single")],
 }
 
 

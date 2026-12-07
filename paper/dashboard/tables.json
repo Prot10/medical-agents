@@ -19,18 +19,18 @@
         {"name": "Qwen3.5-9B", "source": ["inference_20261202", "test/untrained"], "note": "same server and code as NeuroAgent-9B and the outcome-reward models"},
         {"name": "Gemma 4 E4B", "source": ["baselines_test_20261125", "gemma-4-e4b/untrained"]},
         {"name": "Granite 4.1 8B", "source": ["baselines_test_20261125", "granite-4.1-8b/untrained"]},
-        {"name": "Qwen3.5-27B (main larger reference, 3 Dec)", "source": ["baselines_test_20261125", "qwen3.5-27b/untrained"], "status": "queued (3 Dec)"},
+        {"name": "Qwen3.5-27B (main larger reference, 3 Dec)", "source": ["baselines_test_20261125", "qwen3.5-27b/untrained"]},
         {"name": "Qwen3.8-27B (same size, newer generation)", "source": ["baselines_test_20261125", "qwen3.8-27b/untrained"]},
         {"name": "Gemma 4 31B", "source": ["baselines_test_20261125", "gemma-4-31b/untrained"]},
         {"name": "Granite 4.1 30B", "source": ["baselines_test_20261125", "granite-4.1-30b/untrained"]},
         {"name": "Llama 3.3 70B", "source": ["llama_rerun_20261129", "llama-3.3-70b/untrained"]},
         {"name": "gpt-oss-120b (reasoning low)", "source": ["baselines_test_20261125", "gpt-oss-120b/untrained"], "note": "its final assessment is taken from its JSON text and a differential confidence written as a word is dropped (Andrea, 7 Dec); 347 of 352 assessments came as text"},
-        {"name": "MedGemma 2 26B (A4B MoE)", "source": ["baselines_test_20261125", "medgemma-2-26b/untrained"], "status": "queued on the RTX after the Extended Data Fig. 4 trainings (5 Dec); needs Andrea's HF token on the pod"},
-        {"name": "Qwen4-35B-A3B (FP8)", "source": ["baselines_test_20261125", "qwen4-35b/untrained"], "status": "queued on the RTX after the Extended Data Fig. 4 trainings (5 Dec); vLLM nightly"},
+        {"name": "MedGemma 2 26B (A4B MoE)", "source": ["baselines_test_20261125", "medgemma-2-26b/untrained"], "note": "93% of episodes completed; the others ran out of corrections on invalid actions (6 Dec)"},
+        {"name": "Qwen4-35B-A3B (FP8)", "source": ["baselines_test_20261125", "qwen4-35b/untrained"], "note": "vLLM nightly (6 Dec)"},
         {"name": "GLM-5.3-Flash (320B, 18B active, INT4, CERN AI gateway, thinking off)", "source": ["baselines_test_20261125", "glm-5.3-flash/untrained"], "note": "as every model; often asks 2-3 tests in one turn, which the harness rejects (6 Dec)"},
         {"name": "GLM-5.3-Flash, one call per turn (parallel_tool_calls off)", "source": ["baselines_test_20261125", "glm-5.3-flash/single"], "note": "variant row (Andrea, 6 Dec)"},
-        {"name": "Same models on the 100 MIMIC admissions (standard set-up; rules and panel for the Qwen models only)", "status": "done (4-7 Dec, GLM-5.3-Flash on 6 Dec, gpt-oss-120b on 7 Dec), aggregates only"},
-        {"name": "Classes of correct diagnoses (complete, test missing, useless tests, unsafe)", "status": "missing: analysis of the episodes, no GPU"},
+        {"name": "Same models on the 100 MIMIC admissions (standard set-up; rules and panel for the Qwen models only)", "status": "done (4-7 Dec, GLM-5.3-Flash on 6 Dec, gpt-oss-120b on 7 Dec), aggregates only. Correct diagnoses after the no-cap replay: Qwen3.5-9B 57.0%, Qwen3.5-27B 73.3%, MedGemma 2 26B 48.7%, Qwen4-35B-A3B 74.7%"},
+        {"name": "Correct diagnoses with at least a given share of the required tests (Fig. 2b curve, replaces the classes; paper/decisions.md, 3 Dec)", "status": "numbers done (7 Dec) for every model of this table, paper/results/case_stats/curves.csv; figure to draw"},
         {"name": "Neurologists on the same cases", "status": "missing: physician study"}
       ]
     },
@@ -42,9 +42,9 @@
         {"name": "Outcome reward (diagnosis and cost), run 1", "source": ["inference_20261202", "test/outcome-s1"]},
         {"name": "Outcome reward (diagnosis and cost), run 2", "source": ["inference_20261202", "test/outcome-s2"]},
         {"name": "NeuroAgent-9B (policy reward, 0.06 per useless test)", "source": ["inference_20261202", "test/policy-p06"]},
-        {"name": "Differences with confidence intervals and P", "status": "missing: case-level bootstrap, no GPU"},
-        {"name": "Per test condition (Fig. 3c)", "status": "missing: analysis of the episodes, no GPU"},
-        {"name": "Same models on the 100 MIMIC admissions (NeuroAgent-9B: correct diagnoses 72.7% vs 55.7% untrained; paper/results/mimic_20261202.md)", "status": "done (2 Dec), aggregates only"}
+        {"name": "Differences with confidence intervals and P", "status": "done (7 Dec), paper/results/case_stats/comparisons.csv. NeuroAgent-9B against untrained: justified orders +19.7 points (15.6 to 23.8, P_BH < 0.001), useless tests -0.81 per case (-1.08 to -0.52, P_BH < 0.001), correct diagnoses +5.3 points (1.4 to 9.5, P_BH = 0.08); against the outcome reward runs 1 and 2: justified orders +25.2 and +25.4 points (P_BH < 0.001)"},
+        {"name": "Per test condition (Fig. 3c)", "status": "numbers done (7 Dec), paper/results/case_stats/conditions.csv; figure to draw. Required tests ordered, untrained -> NeuroAgent-9B: bacterial meningitis 17 -> 26%, glioma 35 -> 38%, hepatic encephalopathy 44 -> 52%, myasthenia gravis 36 -> 51%"},
+        {"name": "Same models on the 100 MIMIC admissions (NeuroAgent-9B: correct diagnoses 72.7% vs 57.0% untrained after the no-cap replay of 7 Dec; paper/results/mimic_20261202.md)", "status": "done (2 Dec), aggregates only"}
       ]
     },
     {
@@ -76,9 +76,9 @@
         {"name": "Qwen3.5-9B, supervised fine-tuning", "source": ["sft_served_20261129", "test/v3"]},
         {"name": "Qwen3.5-9B, multi-agent panel", "source": ["baselines_test_20261125", "qwen3.5-9b/panel"]},
         {"name": "NeuroAgent-9B (Qwen3.5-9B, policy reward)", "source": ["inference_20261202", "test/policy-p06"]},
-        {"name": "Qwen3.5-27B untrained", "source": ["baselines_test_20261125", "qwen3.5-27b/untrained"], "status": "queued (3 Dec)"},
-        {"name": "Qwen3.5-27B, rules in the prompt", "source": ["baselines_test_20261125", "qwen3.5-27b/rules"], "status": "queued (3 Dec)"},
-        {"name": "Qwen3.5-27B, multi-agent panel", "source": ["baselines_test_20261125", "qwen3.5-27b/panel"], "status": "queued (3 Dec)"},
+        {"name": "Qwen3.5-27B untrained", "source": ["baselines_test_20261125", "qwen3.5-27b/untrained"]},
+        {"name": "Qwen3.5-27B, rules in the prompt", "source": ["baselines_test_20261125", "qwen3.5-27b/rules"]},
+        {"name": "Qwen3.5-27B, multi-agent panel", "source": ["baselines_test_20261125", "qwen3.5-27b/panel"]},
         {"name": "Qwen3.8-27B untrained", "source": ["baselines_test_20261125", "qwen3.8-27b/untrained"]},
         {"name": "Qwen3.8-27B, rules in the prompt", "source": ["baselines_test_20261125", "qwen3.8-27b/rules"]},
         {"name": "Qwen3.8-27B, multi-agent panel", "source": ["baselines_test_20261125", "qwen3.8-27b/panel"]},
@@ -96,7 +96,7 @@
         {"name": "Granite 4.1 8B untrained", "source": ["ed4_granite-4.1-8b-policy-p06", "seed-1/test/untrained"]},
         {"name": "Granite 4.1 8B, policy reward (checkpoint 350)", "source": ["ed4_granite-4.1-8b-policy-p06", "seed-1/test/policy-p06"], "note": "adapter gate passed (ratio 0.99, r 0.97)"},
         {"name": "Qwen3.5-4B untrained", "source": ["ed4_qwen3.5-4b-policy-p06", "seed-1/test/untrained"]},
-        {"name": "Qwen3.5-4B, policy reward (checkpoint 200)", "source": ["ed4_qwen3.5-4b-policy-p06", "seed-1/test/policy-p06"], "note": "adapter gate passed (ratio 1.01, r 0.99); episodes ended by the old cost cap or a timeout not yet replayed (7 Dec)"},
+        {"name": "Qwen3.5-4B, policy reward (checkpoint 200)", "source": ["ed4_qwen3.5-4b-policy-p06", "seed-1/test/policy-p06"], "note": "adapter gate passed (ratio 1.01, r 0.99); no episode ended by the old cost cap or a timeout is left after the no-cap replay (7 Dec)"},
         {"name": "Same models on the 100 MIMIC admissions", "status": "done (7 Dec), aggregates only. Diagnosis untrained -> trained: Gemma 4 E4B 39.7 -> 50.3%, Granite 4.1 8B 32.0 -> 21.3%, Qwen3.5-4B 53.7 -> 68.0%"}
       ]
     },
@@ -106,7 +106,10 @@
       "rows": [
         {"name": "Qwen3.5-9B with the list of tests", "source": ["inference_20261202", "test/untrained"]},
         {"name": "No tests allowed (story only)", "source": ["baselines_test_20261125", "qwen3.5-9b/no-test"]},
-        {"name": "No list: orders in free text, translated", "status": "done (3 Dec), not yet in the collector: runs/free_order_test_20261203"}
+        {"name": "No list: orders in free text, translated", "source": ["free_order_test_20261203", "untrained"]},
+        {"name": "NeuroAgent-9B, no list", "source": ["free_order_test_20261203", "policy-p06"]},
+        {"name": "Outcome reward run 1, no list", "source": ["free_order_test_20261203", "outcome-s1"]},
+        {"name": "Outcome reward run 2, no list", "source": ["free_order_test_20261203", "outcome-s2"]}
       ]
     },
     {
