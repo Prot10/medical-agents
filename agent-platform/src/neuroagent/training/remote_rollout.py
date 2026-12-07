@@ -35,6 +35,8 @@ import json
 import logging
 import os
 import shutil
+import signal
+import sys
 import time
 import traceback
 import uuid
@@ -275,6 +277,9 @@ def main() -> None:
     parser.add_argument("--gpu-memory-utilization", type=float, default=0.9)
     parser.add_argument("--local-dir", type=Path, default=Path(os.environ.get("TMPDIR", "/tmp")) / "grpo-lora")
     args = parser.parse_args()
+    # SIGTERM ends the worker through Python's exit path, so vLLM shuts its EngineCore down; a bare SIGTERM
+    # killed only this process and left the EngineCore holding the card (7 Dec 2026, 34 GB on the RTX).
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     from ..datasets import DATASETS, load_dataset
