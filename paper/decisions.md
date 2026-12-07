@@ -406,3 +406,14 @@ gpt-oss-120b only (`drop_word_confidence` in `model_registry.py`), whether the a
 `submit_assessment` call. The field is optional and no score reads it; the main confidence is untouched and a word
 there stays invalid. Each drop is counted in an `adapter.dropped_confidence` event. Not chosen: mapping the words to
 numbers (no source for the values), or keeping the rule strict and reporting about half of the episodes as failed.
+
+## NeuroAgent-9B seeds 2 and 3 without the cost cap (7 Dec 2026, Andrea)
+
+- NeuroAgent-9B gets two more training seeds, 2 and 3, with the recipe of seed 1 (`e1_rtx.sh`, policy reward, 0.06
+  per unjustified action, 500 steps, checkpoint chosen on validation as in D7), side by side on the RTX from 7 Dec.
+- Andrea chose to train them without the USD cost cap (the 6 Dec rule), so they differ from seed 1 in the cap only.
+  Code `32d19be7` (snapshot `code/e1nocap_32d19be7.tar.gz`): against seed 1's `331ca3fa` the only training changes
+  are the cap and the backward tiles of the attention kernel (speed only). To state in the Methods.
+- Only the policy arm (Andrea, 7 Dec): the outcome reward stays at its two runs; the outcome seed 3 of the 2 Dec plan
+  is not trained.
+- Outputs: `runs/e1_qwen3.5-9b-policy-p06/seed-{2,3}`, weights `paper-e1/qwen3.5-9b-policy-p06/policy/seed-{2,3}`.
