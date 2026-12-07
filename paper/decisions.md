@@ -417,3 +417,23 @@ numbers (no source for the values), or keeping the rule strict and reporting abo
 - Only the policy arm (Andrea, 7 Dec): the outcome reward stays at its two runs; the outcome seed 3 of the 2 Dec plan
   is not trained.
 - Outputs: `runs/e1_qwen3.5-9b-policy-p06/seed-{2,3}`, weights `paper-e1/qwen3.5-9b-policy-p06/policy/seed-{2,3}`.
+
+## Two-GPU GRPO checked; Fig. 6b choices (7 Dec 2026, Andrea)
+
+- The two-GPU GRPO (`--rollout-mailbox`, worker `training/remote_rollout.py`) samples with the LoRA adapter applied
+  by vLLM instead of merging it into the engine's weights as the one-GPU runs do. Checked on real episode sequences
+  (`scripts/training/grpo2_lora_equivalence.py`, mean per-token logprob gap):
+  - Qwen3.5-4B, trained ED4 adapter (checkpoint 200, 26 sequences, 4,705 tokens): vLLM-LoRA vs PEFT 0.014, vLLM-merged
+    vs PEFT 0.022, vLLM vs PEFT without adapter 0.009; the adapter's own shift 0.26 is reproduced with r 0.999, ratio
+    0.995.
+  - Qwen3.5-27B, random adapter at the scale of that shift: vLLM-LoRA vs PEFT 0.014, without adapter 0.011, shift 0.24
+    reproduced with r 0.997, ratio 1.00.
+  - Qwen3.5-4B, 40 steps with the ED4 recipe against the one-GPU ED4 run: the same cases at every step (40 of 40);
+    means over the 40 steps one-GPU / two-GPU: policy reward 0.408 / 0.411, diagnosis 0.817 / 0.812, sampling-training
+    logp difference 0.207 / 0.207, importance-sampling ratio 0.939 / 0.938; no adapter mismatch.
+  - Andrea chose LoRA in vLLM for the 27B training.
+- Fig. 6b (GPU memory and time per case) is measured on the RTX PRO 6000 for every model, after seeds 2 and 3 of
+  NeuroAgent-9B (same card for all).
+- Fig. 6b models: NeuroAgent-9B and the larger references Qwen3.5-27B, Gemma 4 31B, Granite 4.1 30B, Llama 3.3 70B,
+  gpt-oss-120b and MedGemma 2 26B; GLM-5.3-Flash with tokens only (API). Not Qwen3.8-27B nor Qwen4-35B-A3B: they are
+  later generations (Andrea).
