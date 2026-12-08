@@ -6,7 +6,7 @@ formatting" page and the Nature figure guide, read 17 Nov 2026): sans-serif text
 7 pt), panel letters 8-pt bold lowercase, black text only (colour lives in marks, fills and lines),
 no decorative icons, axes with lines, ticks and units, height at most 170 mm, PDF with TrueType
 fonts (printed by headless Chrome; rsvg-convert leaves a Type 3 font). Palette: Okabe-Ito roles
-fixed in paper/decisions.md.
+fixed in docs/decisions.md.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from xml.sax.saxutils import escape
 
 from PIL import ImageFont
 
-# Okabe-Ito roles, fixed for the whole paper (paper/decisions.md)
+# Okabe-Ito roles, fixed for the whole paper (docs/decisions.md)
 MODEL_A, MODEL_B, BASE, PHYS = "#0072B2", "#E69F00", "#999999", "#CC79A7"
 OK, ERR, SKY, YELLOW, BLACK = "#009E73", "#D55E00", "#56B4E9", "#F0E442", "#000000"
 INK, MUTED = "#1F2328", "#5F6670"

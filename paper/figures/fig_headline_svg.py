@@ -4,8 +4,8 @@ how many cases reach the right diagnosis with a given share of the required test
 (119 cases x 3 seeds), draft policies (not reportable until physician approval). Awaiting Andrea's approval; where it
 goes (Fig. 3 or Fig. 6) is still to decide.
 
-Run:  uv run --no-project --with pillow python paper/figures/fig_headline_svg.py  (writes fig-headline.svg/.pdf)
-Data: paper/results/case_stats/{headline,curves,intervals}.csv, written by paper/results/case_stats.py.
+Run:  uv run --no-project --with pillow python paper/figures/fig_headline_svg.py  (writes fig_headline.svg/.pdf)
+Data: results/case_stats/{headline,curves,intervals}.csv, written by results/case_stats.py.
 
   a  justified orders, one bar per model with its 95% interval (cases resampled), Qwen3.5-9B set-ups at the top,
      larger untrained models below; correct diagnoses printed at the right of each row.
@@ -27,7 +27,7 @@ from pathlib import Path
 import svgkit as k
 from svgkit import BASE, BLACK, GRID, MODEL_A, MODEL_B, MUTED, ROW, S, SKY
 
-DATA = Path(__file__).resolve().parents[1] / "results" / "case_stats"
+DATA = Path(__file__).resolve().parents[2] / "results" / "case_stats"
 head = {r["model"]: r for r in csv.DictReader(open(DATA / "headline.csv"))}
 dx = {r["model"]: float(r["mean"]) for r in csv.DictReader(open(DATA / "intervals.csv")) if r["metric"] == "diagnosis"}
 curves: dict[str, list[tuple[float, float]]] = {}
@@ -181,5 +181,5 @@ def draw_b():
 
 draw_a()
 draw_b()
-pdf = k.save(Path(__file__).with_name("fig-headline.svg"), H)
+pdf = k.save(Path(__file__).with_name("fig_headline.svg"), H)
 print(f"wrote {pdf} · 180 x {H / 10:.0f} mm")

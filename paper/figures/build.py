@@ -1,10 +1,10 @@
 """Render the HTML figures to PDF (vector, for submission) and PNG (preview).
 
-    python3 paper/figures/build.py [fig1 fig2 ...]      # default panel style (tint)
-    python3 paper/figures/build.py fig1:tint fig2:dots  # a panel style (border, tint, dots) -> fig1-tint.png
-    python3 paper/figures/build.py --static fig1 fig2   # self-contained static HTML (figma/fig1.html) for Figma import
+    python3 paper/figures/build.py [fig_ed_dataset ...]    # default panel style (tint)
+    python3 paper/figures/build.py fig_ed_dataset:dots   # a panel style (border, tint, dots) -> fig_ed_dataset-dots.png
+    python3 paper/figures/build.py --static NAME ...     # self-contained static HTML (figma/NAME.html) for Figma import
 
-Each figN.html declares its printed size in <meta name="figure-size" content="180x170"> (mm).
+Each fig*.html declares its printed size in <meta name="figure-size" content="180x170"> (mm).
 The pages are served over a local HTTP server so they can fetch the icons and data/figures.json.
 """
 
@@ -73,7 +73,7 @@ if __name__ == "__main__":
     port = serve()
     args = sys.argv[1:]
     if args and args[0] == "--static":
-        for name in args[1:] or ["fig1", "fig2"]:
+        for name in args[1:]:
             static(name, port)
         sys.exit()
     for name in args or sorted(p.stem for p in HERE.glob("fig*.html")):

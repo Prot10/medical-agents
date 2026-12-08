@@ -1,10 +1,13 @@
 # NeuroAgent paper (Nature Machine Intelligence, Article)
 
-| Folder | Content |
+Only the paper lives here. The numbers it quotes are in `results/`, the studies behind them in
+`analyses/`, the decision log in `docs/decisions.md`.
+
+| Folder / file | Content |
 |---|---|
 | `manuscript/` | LaTeX source. `main.tex` plus one file per section in `sections/`; `references.bib` |
-| `figures/` | Figures made in HTML/CSS (`python3 build.py` → `figN.pdf`, `figN.png`; `--static` exports for Figma) |
-
+| `figures/` | Main figures `figN.pdf` from `figN_svg.py` (Fig. 1 through `fig1_pdf.sh`), the headline draft `fig_headline_svg.py`; Extended Data drafts `fig_ed_*` and `tab_ed_*` in HTML/CSS (`python3 build.py`) |
+| `nmi-notes.md` | what NMI asks and what its reviewers ask (17 Nov 2026) |
 ## Build
 
 ```bash

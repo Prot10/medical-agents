@@ -3,10 +3,10 @@
 The policy loop advertises the same catalogue in every case, so its descriptions are read before
 the first tool call of all 600 episodes. Until 4 Nov 2026 they had been written against the 20
 NeuroBench conditions: the tap test of NPH, the teratoma of anti-NMDAR encephalitis, the glioma
-molecular algorithm, the functional disorder, syncope. `scripts/paper/catalogue_cue.py` measured
+molecular algorithm, the functional disorder, syncope. `analyses/catalogue-cue/catalogue_cue.py` measured
 the effect with the model forced to answer on its first turn: removing every description changed
 the diagnosis rate of the NPH, glioma and FND cases, so the prose was a menu of answers
-(docs/paper/catalogue-cue.md). The descriptions were rewritten to method, specimen and output.
+(analyses/catalogue-cue/README.md). The descriptions were rewritten to method, specimen and output.
 
 This test keeps them that way. It scans every description the model receives — tool and parameter
 — for the names of the benchmark's conditions and their defining associations. Enum members quoted

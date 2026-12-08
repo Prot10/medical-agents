@@ -1,9 +1,9 @@
 """Figure 4 as a hand-laid SVG: revised after the two critical reviews of 18 Nov 2026, awaiting approval;
 invented data.
 
-Run:  uv run --no-project --with pillow python paper/figures/fig4_svg.py  (writes fig4-new.svg/.pdf)
+Run:  uv run --no-project --with pillow python paper/figures/fig4_svg.py  (writes fig4.svg/.pdf)
 
-Message (paper/decisions.md, Fig. 4): the physicians, on MIMIC-IV admissions they have not seen (the
+Message (docs/decisions.md, Fig. 4): the physicians, on MIMIC-IV admissions they have not seen (the
 neurologists reviewed the synthetic cases and their policies, so those cannot be used). Two questions,
 one per row, and nothing that another figure already shows:
   a, b  does the policy score measure what neurologists value? (blind rating study)
@@ -205,5 +205,5 @@ draw_b()
 draw_c()
 H = Y2 + R2
 assert H <= 1700, H
-pdf = k.save(Path(__file__).with_name("fig4-new.svg"), H)
+pdf = k.save(Path(__file__).with_name("fig4.svg"), H)
 print(f"wrote {pdf} · 180 x {H / 10:.0f} mm")

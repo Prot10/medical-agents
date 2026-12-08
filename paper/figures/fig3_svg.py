@@ -1,9 +1,9 @@
 """Figure 3 as a hand-laid SVG: revised after the two critical reviews of 18 Nov 2026, awaiting approval;
 invented data.
 
-Run:  uv run --no-project --with pillow python paper/figures/fig3_svg.py  (writes fig3-new.svg/.pdf)
+Run:  uv run --no-project --with pillow python paper/figures/fig3_svg.py  (writes fig3.svg/.pdf)
 
-Message (paper/decisions.md, Fig. 3): the same model trained on the policy reward orders the tests each
+Message (docs/decisions.md, Fig. 3): the same model trained on the policy reward orders the tests each
 case requires and few others, with as many correct diagnoses and a cost close to that of the required
 work-up; trained on diagnosis and cost (outcome reward) it keeps the diagnoses and orders fewer tests.
 The data below are invented only to place the marks, near the first real numbers (seed 1, validation
@@ -351,5 +351,5 @@ draw_c()
 draw_d()
 H = Y2 + R2
 assert H <= 1700, H
-pdf = k.save(Path(__file__).with_name("fig3-new.svg"), H)
+pdf = k.save(Path(__file__).with_name("fig3.svg"), H)
 print(f"wrote {pdf} · 180 x {H / 10:.0f} mm")

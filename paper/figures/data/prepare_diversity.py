@@ -1,6 +1,6 @@
 """Collect the numbers of the case diversity figure and tables into data/diversity.json.
 
-Run from the repository root after `scripts/paper/case_diversity.py` (its outputs are read from
+Run from the repository root after `analyses/case-diversity/case_diversity.py` (its outputs are read from
 outputs/paper/diversity/; the split enumeration and the family tests are recomputed here):
     uv run --no-project --python 3.12 --with numpy --with scipy --with scikit-learn \
         python paper/figures/data/prepare_diversity.py
@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "scripts/paper"))
+sys.path.insert(0, str(ROOT / "analyses/case-diversity"))
 import case_diversity as cd  # noqa: E402
 from leakage_audit import field_texts, load  # noqa: E402
 

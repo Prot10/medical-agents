@@ -1,7 +1,7 @@
 """Figure 6 as a hand-laid SVG: redrawn after the second critical review of 18 Nov 2026, awaiting
 approval; invented data.
 
-Run:  uv run --no-project --with pillow python paper/figures/fig6_svg.py  (writes fig6-new.svg/.pdf)
+Run:  uv run --no-project --with pillow python paper/figures/fig6_svg.py  (writes fig6.svg/.pdf)
 
 Message (claim C5, R6): the gain comes from the reward. The same Qwen3.5-9B, told the rules in its
 prompt, fine-tuned to imitate reference episodes, or run as a panel of five roles that discuss each
@@ -103,5 +103,5 @@ R1, R2 = round(height(len(ROWS_A))), round(height(len(ROWS_B)))
 draw(0, R1, "a", "Qwen3.5-9B used in five ways", ROWS_A)
 draw(R1 + k.GAP, R2, "b", "A larger untrained model, Qwen3.8-27B", ROWS_B)
 H = R1 + k.GAP + R2
-pdf = k.save(Path(__file__).with_name("fig6-new.svg"), H)
+pdf = k.save(Path(__file__).with_name("fig6.svg"), H)
 print(f"wrote {pdf} · 180 x {H / 10:.0f} mm")

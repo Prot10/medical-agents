@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# No cost cap in experiments (Andrea, 6 Dec 2026; paper/decisions.md). Plays again, on the RTX, only the episodes of
+# No cost cap in experiments (Andrea, 6 Dec 2026; docs/decisions.md). Plays again, on the RTX, only the episodes of
 # the reported runs that the old USD 15,000 cap ended, or that a client timeout of an overloaded server ended
 # (benchmark --resume --rerun-failures cost_cap timeout); every other episode is kept and the summary is rewritten.
 # A cap changes only the episodes that reach it, so this equals a full run without the cap.

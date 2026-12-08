@@ -1,9 +1,9 @@
 """Figure 2 as a hand-laid SVG: revised after the two critical reviews of 18 Nov 2026, awaiting approval; invented data
 (first drawn 17 Nov 2026, layout approved 18 Nov before the review).
 
-Run:  uv run --no-project --with pillow python paper/figures/fig2_svg.py  (writes fig2-new.svg/.pdf)
+Run:  uv run --no-project --with pillow python paper/figures/fig2_svg.py  (writes fig2.svg/.pdf)
 
-Message (paper/decisions.md, Fig. 2): untrained models often reach the right diagnosis without the
+Message (docs/decisions.md, Fig. 2): untrained models often reach the right diagnosis without the
 required tests, so counting correct diagnoses alone hides the work-up and ranks models differently from
 the work-up itself. The data below are invented only to place the marks; every number printed in the
 figure is "xx" until the panel runs (scored with clinical-policy-v3) replace them.
@@ -211,5 +211,5 @@ draw_c()
 draw_d()
 H = Y2 + R2
 assert H <= 1700, H
-pdf = k.save(Path(__file__).with_name("fig2-new.svg"), H)
+pdf = k.save(Path(__file__).with_name("fig2.svg"), H)
 print(f"wrote {pdf} · 180 x {H / 10:.0f} mm")

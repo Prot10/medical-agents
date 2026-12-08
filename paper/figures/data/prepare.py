@@ -3,7 +3,7 @@
 Run from the repository root with the project environment (the example rewards need the harness):
     uv run python paper/figures/data/prepare.py
 Sources: case files and split manifest, git history of the cases, the leakage audit outputs
-(`scripts/paper/leakage_audit.py`), and ClinicalPolicyReward on three constructed trajectories.
+(`analyses/leakage-audit/leakage_audit.py`), and ClinicalPolicyReward on three constructed trajectories.
 """
 
 from __future__ import annotations

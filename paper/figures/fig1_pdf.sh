@@ -10,7 +10,7 @@ TMP=$(mktemp -d)
   printf 'html,body{margin:0;padding:0}svg{display:block;width:180mm;height:%smm}</style></head><body>' "$H"
   cat fig1.svg; printf '</body></html>'; } > "$TMP/fig1.html"
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu \
-  --no-pdf-header-footer --print-to-pdf="$PWD/fig1-new.pdf" "file://$TMP/fig1.html" 2>/dev/null
+  --no-pdf-header-footer --print-to-pdf="$PWD/fig1.pdf" "file://$TMP/fig1.html" 2>/dev/null
 rm -r "$TMP"
-pdffonts fig1-new.pdf | awk 'NR>2 && $0 ~ /Type 3/ {bad=1} END {if (bad) {print "Type 3 font in fig1-new.pdf"; exit 1}}'
-pdfinfo fig1-new.pdf | grep -E "Pages|Page size"
+pdffonts fig1.pdf | awk 'NR>2 && $0 ~ /Type 3/ {bad=1} END {if (bad) {print "Type 3 font in fig1.pdf"; exit 1}}'
+pdfinfo fig1.pdf | grep -E "Pages|Page size"

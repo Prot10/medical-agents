@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fig. 2 and Fig. 6 baselines on the NeuroBench test split (119 cases x 3 seeds), RTX PRO 6000 pod,
-# tmux `work`. Decisions of 25 Nov 2026 (paper/decisions.md): test split now (these agents pick no
+# tmux `work`. Decisions of 25 Nov 2026 (docs/decisions.md): test split now (these agents pick no
 # checkpoint), SFT on the scripted perfect agent's episodes of the 419 training cases, Qwen3.8-27B as
 # the larger model. Nothing here is trained on validation or test cases (train_sft refuses test ids).
 #

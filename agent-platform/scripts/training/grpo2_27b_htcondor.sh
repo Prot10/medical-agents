@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Qwen3.5-27B with the policy reward on the two H100 NVL of one HTCondor job (Andrea, 8 Dec 2026, paper/decisions.md
-# "Qwen3.5-27B trained with the policy reward") with the standard RL recipe of 8 Dec 2026 (paper/grpo-recipe-audit.md;
+# Qwen3.5-27B with the policy reward on the two H100 NVL of one HTCondor job (Andrea, 8 Dec 2026, docs/decisions.md
+# "Qwen3.5-27B trained with the policy reward") with the standard RL recipe of 8 Dec 2026 (docs/training/grpo-recipe-audit.md;
 # Andrea: 24 cases x 8 generations per step as MedAction-RL, 5 epochs = 88 steps, lr 1e-5 for LoRA by the 10x rule,
 # rollouts at temperature 1 with no top-p/top-k/penalty), checkpoints every 5 steps, 0.06 per unjustified action,
 # no cost cap, seed 1. The 500-step run on the old recipe (2 x 8, lr 2e-5, model-card sampling) was stopped. The trainer runs

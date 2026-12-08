@@ -1,7 +1,7 @@
 # Patient text that names the case's own diagnosis (3 Nov 2026)
 
 Request: Andrea, 3 Nov 2026, relayed by the session "Statistiche diversità casi" (analysis in
-`docs/paper/case-diversity.md` section 9: 115 of 600 cases name an accepted label).
+`analyses/case-diversity/README.md` section 9: 115 of 600 cases name an accepted label).
 
 ## Recount
 Text checked: what the model sees at turn 0, `harness/context.py::format_patient_info` (chief

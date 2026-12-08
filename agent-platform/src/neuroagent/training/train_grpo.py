@@ -573,7 +573,7 @@ def build_trainer(
     if num_generations % pack_rows:
         raise ValueError(f"num_generations ({num_generations}) must be a multiple of {pack_rows}")
     if rollout_sampling == "standard":
-        # Standard RL sampling (Andrea, 8 Dec 2026; paper/grpo-recipe-audit.md): temperature 1.0, no top-p/top-k
+        # Standard RL sampling (Andrea, 8 Dec 2026; docs/training/grpo-recipe-audit.md): temperature 1.0, no top-p/top-k
         # cut, no penalty, as in verl's rollout defaults, TRL's GRPOConfig defaults, DAPO, Dr. GRPO, RAGEN, GiGPO,
         # SkyRL and MedAction-RL. The engines return processed log-probs, so any cut or penalty there would make the
         # sampler's distribution differ from the trainer's full-vocabulary one and bias the IS ratios. Only the

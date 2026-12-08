@@ -1,7 +1,7 @@
 """Figure 5 as a hand-laid SVG: redrawn after the second critical review of 18 Nov 2026, awaiting
 approval; invented data.
 
-Run:  uv run --no-project --with pillow python paper/figures/fig5_svg.py  (writes fig5-new.svg/.pdf)
+Run:  uv run --no-project --with pillow python paper/figures/fig5_svg.py  (writes fig5.svg/.pdf)
 
 Message (claim C4, R5): on 100 real MIMIC-IV emergency admissions the policy-reward model orders more
 of the tests the admission requires than the untrained model, and its tests are close to those the
@@ -180,5 +180,5 @@ draw_a()
 draw_b()
 H = Y2 + R2
 assert H <= 1700, H
-pdf = k.save(Path(__file__).with_name("fig5-new.svg"), H)
+pdf = k.save(Path(__file__).with_name("fig5.svg"), H)
 print(f"wrote {pdf} · 180 x {H / 10:.0f} mm")

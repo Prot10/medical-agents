@@ -12,7 +12,7 @@ letters 8 pt (28.2 units). No italics: rsvg-convert fakes them with a slanted Ar
 collide. Text is measured with Pillow on the same Arial files, so boxes fit the glyphs.
 Layout as in NMI overview figures: full width (NMI maximum 180 mm), one row read left to right,
 cases (a) -> the episode (b, wide) -> the policy (c). Nature guide: black text only (no coloured
-text) and no decorative icons; colour stays in fills, outlines and the verdict marks. Palette (Okabe-Ito) and the decisions behind each panel: paper/decisions.md.
+text) and no decorative icons; colour stays in fills, outlines and the verdict marks. Palette (Okabe-Ito) and the decisions behind each panel: docs/decisions.md.
 Roles: sky blue = cases, blue = the agent (policy reward), slate = the simulated hospital, pink =
 physicians and policy, green tick = item met, grey cross = item missed. The outcome score of the
 episode left panel c in the second critical review of 18 Nov: 0.99 beside a policy score of 0.96 read
@@ -35,7 +35,7 @@ from PIL import ImageFont
 
 OUT = Path(__file__).with_name("fig1.svg")
 
-# Okabe-Ito roles, fixed for the whole paper (paper/decisions.md)
+# Okabe-Ito roles, fixed for the whole paper (docs/decisions.md)
 MODEL_A = "#0072B2"
 OK = "#009E73"
 MISS = "#7A828C"   # grey: a policy item the episode missed
