@@ -448,3 +448,13 @@ numbers (no source for the values), or keeping the rule strict and reporting abo
   refused tests and of the order of the tests done (Andrea, 8 Dec). Form of that record to be drafted and shown.
 - First without fine-tuning (prompt-only advisor); training an advisor is decided after these results.
 - Arms, prompt and the validation rule are to be drafted and approved before any run.
+
+## Qwen3.5-27B trained with the policy reward (8 Dec 2026, Andrea)
+
+- Same recipe as NeuroAgent-9B, only the size changes: policy reward v3 with 0.06 per unjustified action, no cost cap,
+  500 steps, lr 2e-5 constant after 5 warm-up steps, 2 cases x 8 generations, LoRA rank 16, DAPO loss, model-card
+  sampling, thinking off. Two-GPU GRPO (trainer and vLLM-LoRA worker on the two H100 NVL of HTCondor job 4826559,
+  ATS GPU group; LoRA in vLLM chosen on 7 Dec).
+- One training seed now; more only if time and the result justify it.
+- Checkpoints every 50 steps, chosen as in D7 (own training reward on validation, 60 cases x 3 seeds), validated on
+  the H100 node as soon as the training finishes.
