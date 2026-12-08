@@ -36,9 +36,16 @@ Four ablations share the same environment and scorer:
 
 ReAct is an ablation, not a distinct data format.
 
+Two baselines for the comparison with other agent designs also share the environment and scorer:
+
+- rules in the prompt (`loop.rules`): the canonical loop with the case-independent scoring rules in the system prompt;
+- multi-agent panel (`loop.panel`, `harness/panel.py`): the same model plays five physician roles that discuss each step, then, as chair, takes exactly one typed action through the canonical adapter. The discussion is the namespaced plugin event `panel.discussion`; it is not replayed on later turns and never enters an SFT transcript.
+
 Qwen3.5 and Gemma 4 run with thinking disabled on every request; Granite 4.1 has no thinking switch. Sampling is frozen per model at the model card's recommendation (`model_registry.request_defaults`: Qwen 0.7/0.8/top-k 20/presence 1.5, Gemma 1.0/0.95/top-k 64, Granite greedy) and runs are replicated over preregistered seeds; a uniform low temperature increased repetition loops on Qwen in the smoke matrix. Measured on vLLM 0.23: with thinking on, Qwen3.5-9B spent its entire 4096-token budget without emitting a tool call under `tool_choice=required`, and leaked the reasoning into content while emitting several calls under `auto`. Native adapters use `tool_choice=auto` because the required-mode grammar suppressed all assistant content (no ReAct rationale) while still allowing multiple calls at once; a text-only reply is an invalid action.
 
-## Fixed model panel and profiles
+## Model panel and profiles
+
+The panel models run five conditions each:
 
 | Model | Policy | Direct | Narrative | ReAct | Free-order |
 |---|---:|---:|---:|---:|---:|
@@ -46,7 +53,7 @@ Qwen3.5 and Gemma 4 run with thinking disabled on every request; Granite 4.1 has
 | ibm-granite/granite-4.1-8b | yes | yes | yes | yes | yes |
 | google/gemma-4-E4B-it | yes | yes | yes | yes | yes |
 
-The fifteen checked YAML profiles live in `agent-platform/config/profiles`. Model serving and API loading accept only this panel. A LoRA adapter is evaluated by serving it under an alias (`LORA_ADAPTER`, `LORA_NAME`) and pointing a profile's model plugin at it with `served_model`; the alias is recorded as the episode's `model_id`.
+Larger and smaller untrained references (see `models.md`) run the policy loop; Qwen3.5-9B and some references also run the rules-in-prompt and multi-agent panel baselines. The checked YAML profiles live in `agent-platform/config/profiles`; that directory is the full list. Model serving and API loading accept only the models in `model_registry.py`. A LoRA adapter is evaluated by serving it under an alias (`LORA_ADAPTER`, `LORA_NAME`) and pointing a profile's model plugin at it with `served_model`; the alias is recorded as the episode's `model_id`.
 
 ## Policy reward
 
@@ -115,7 +122,7 @@ Context length. Measured on 90 real episodes (Qwen tokenizer): a full transcript
 The implementation supports the following tests; it does not itself establish their outcomes:
 
 1. policy-loop performance for each model;
-2. policy versus direct and ReAct ablations;
+2. policy versus the direct, narrative, ReAct and free-order ablations and the rules-in-prompt and multi-agent panel baselines;
 3. base versus LoRA SFT versus SFT+GRPO;
 4. safety, diagnostic quality, tool selection, stopping, cost and token-efficiency effects;
 5. robustness across difficulty and condition;

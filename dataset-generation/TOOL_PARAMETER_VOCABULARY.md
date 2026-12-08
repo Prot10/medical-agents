@@ -33,7 +33,7 @@ Two rules the whole laboratory vocabulary rests on:
   `paraneoplastic_panel`). `normalize_analyte()` folds both, so the score and the bill read them as
   one; `_ANALYTE_SYNONYMS` holds the second kind. Ground truth should use the canonical name — the
   one `lab_panels()` advertises.
-* **A named term has its differentials beside it** (4 Nov 2026, `docs/paper/catalogue-cue.md`).
+* **A named term has its differentials beside it** (4 Nov 2026, `analyses/catalogue-cue/README.md`).
   NMDAR was the only neuronal-surface antibody with a term of its own, so the menu pointed at
   anti-NMDAR encephalitis; `LGI1_IgG`, `CASPR2_IgG`, `GABA_B_receptor_IgG`, `AMPA_receptor_IgG`
   and `GAD65_IgG` (serum) and their `*_antibodies` CSF pairs were added, with `anti_cN1A`
@@ -147,6 +147,7 @@ call. A missing optional runtime argument is expected; an unknown key is not.
 | `amyloid_PET` | Amyloid-β PET (florbetapir, florbetaben, flutemetamol) | AD biomarker confirmation |
 | `tau_PET` | Tau PET (flortaucipir) | AD tau staging, FTD tauopathy |
 | `FDG_PET` | 18F-FDG PET, brain | AD vs FTD pattern, paraneoplastic. NOT adequate for grading a primary brain tumour |
+| `perfusion_SPECT` | Brain perfusion SPECT (99mTc-HMPAO/ECD) | Dementia subtype work-up when FDG-PET is unavailable (the substitute the clinical reviewers asked for) |
 | `DaTscan` | Dopamine transporter SPECT | PD vs essential tremor vs MSA-C |
 | `MIBG_scan` | Cardiac 123I-MIBG | PD vs MSA differentiation (autonomic) |
 | `perfusion_MRI` | DSC / ASL perfusion MRI (brain) | Tumor grading, ischemia, MELAS |
@@ -161,6 +162,7 @@ call. A missing optional runtime argument is expected; an unknown key is not.
 | `cardiac_FDG_PET` | 18F-FDG PET/CT, cardiac, with dietary suppression of myocardial glucose uptake | Active myocardial inflammation — cardiac sarcoidosis, myocarditis. A different study from `FDG_PET`, not the same scan read differently |
 | `coronary_CTA` | Coronary CT angiography | Non-invasive coronary anatomy when ischaemia is suspected |
 | `coronary_angiography` | Invasive catheter coronary angiography | Suspected myocardial ischaemia or infarction (ESC 2018 Class IIa in syncope). An angiographic finding alone does not establish the cause of a symptom |
+| `cerebral_angiography` | Cerebral digital subtraction angiography (catheter) | Aneurysmal SAH: required when the CTA is negative with a diffuse aneurysmal bleed pattern (AHA/ASA 2023); the route by which the aneurysm is treated |
 | `functional_MRI` | BOLD fMRI, motor and language paradigms | Pre-surgical mapping and language lateralisation near eloquent cortex (high-grade glioma) |
 | `DTI_tractography` | Diffusion tensor tractography | Corticospinal tract, arcuate fasciculus, optic radiations before resection |
 | `whole_body_FDG_PET` | 18F-FDG PET/CT, skull base to mid-thigh | Occult-malignancy search in a paraneoplastic syndrome when CT is negative (Graus 2021). A different acquisition from the cerebral `FDG_PET` |

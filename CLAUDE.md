@@ -62,7 +62,7 @@ command wraps both (`cern help`). In short, to choose:
   sparse-logits loss), `train_grpo.py` (RLVR: benchmark loop as rollout on a colocated vLLM engine,
   DAPO loss, token-level IS correction, rollouts persisted; weights only on EOS via `--weights-dir`),
   `data/episodes.py` (episode records)
-- `agent-platform/config/profiles/*.yaml` — the thirty-eight checked experiment profiles (model × loop:
+- `agent-platform/config/profiles/*.yaml` — the forty checked experiment profiles (model × loop:
   policy, direct, narrative, react, free-order; and the Fig. 6 baselines rules-in-prompt and
   multi-agent panel, `harness/panel.py`); arbitrary model ids are rejected. Models live in
   `model_registry.py` with their per-request defaults
@@ -85,8 +85,13 @@ command wraps both (`cern help`). In short, to choose:
 - `data/neurobench/cases/` — 600 cases across 20 conditions; `data/neurobench/splits/` whole
   conditions held out: train 419, validation 60, test 119 (2 excluded; `split_manifest.json`)
 - `data/review/annotations/{version}/{reviewer_code}/{case_id}.json` — annotation runtime data (gitignored)
-- `paper/results/` — the numbers of the paper: `collect.py` reads the run summaries on EOS into `runs.csv`
+- `results/` — the numbers of the paper: `collect.py` reads the run summaries on EOS into `runs.csv`
   and `summary.csv`; `campaigns.yaml` marks the runs that must not be quoted
+- `paper/` — the paper only: `manuscript/` (LaTeX) and `figures/` (SVG/HTML sources and PDFs)
+- `analyses/` — one folder per study (script + README with method and findings), and the to-do list
+- `docs/decisions.md` — the dated decision log (paper, experiments, method); `docs/training/` for
+  training audits
+- `deployment/rockhopper-status/` — the live status page served on rockhopper from cron (port 8771)
 - `web/` — dashboard (port 5173 in dev, or `web/dist` served by the run API at `/`): profile picker,
   live runs over `POST /runs/stream`, episode replay, case policy and reward panels
 - `web-review/` — review UI (port 5174); `outputs/`, `data/episodes/`, `training_data/` are gitignored
@@ -181,7 +186,7 @@ Separate FastAPI + Vite app for blind triple-review of the dataset. Gated by `X-
 admin role unlocks aggregate endpoints under `/api/v1/admin/...`. Annotation storage is one file
 per (reviewer, version, case). `review_api/services/policy_eligibility.py` implements the
 approval rule (two independent all-dimension approvals, no unresolved errors, third reviewer on
-disagreement). Tabs: Overview / Cases / Methodology / Admin.
+disagreement); no route or script calls it yet (tested only, 8 Dec 2026). Tabs: Overview / Cases / Methodology / Admin.
 
 Agent mode (`agent-platform/docs/review-agent-mode.md`): a second study in the same app, in which
 a physician works a case as the agent does. A code with `sections: [agent_synthetic]` (and/or
