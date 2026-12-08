@@ -920,7 +920,10 @@ def build_trainer(
         # bf16 weights loaded on the CPU: the colocated engine is created during trainer init and
         # must see a free GPU; the policy is moved to the GPU right after (see below).
         # A packed group needs FlexAttention's block-sparse mask (see prefix_packing).
-        model_init_kwargs={"dtype": "bfloat16", "device_map": "cpu", **({"attn_implementation": ATTN_IMPLEMENTATION} if packable else {})},
+        # With a remote rollout worker no engine shares this GPU, so the policy loads straight onto it: a 27B in bf16
+        # (54 GB) would not fit in the 66 GB of RAM of the HTCondor job otherwise (8 Dec 2026). Same weights either way.
+        model_init_kwargs={"dtype": "bfloat16", "device_map": "cpu" if rollout_mailbox is None else "cuda",
+                           **({"attn_implementation": ATTN_IMPLEMENTATION} if packable else {})},
         max_steps=max_steps,
         learning_rate=learning_rate,
         lr_scheduler_type=lr_schedule,
