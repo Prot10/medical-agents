@@ -16,7 +16,7 @@ SNAP=${SNAP:?SNAP=<code snapshot tar.gz on EOS>} MODE=${MODE:?MODE=smoke|full} S
 J=$PWD  # the job's scratch directory
 RUNS=/eos/project-d/diagbox/dvc/aprotani/medical-agents/runs CK=/eos/project-d/diagbox/dvc/NeuroAgent/checkpoints
 if [ "$MODE" = smoke ]; then
-  STEPS=2 TAG=grpo27b-std-smoke-20261208
+  STEPS=2 TAG=grpo27b-smoke-$(basename "$SNAP" .tar.gz)  # one folder per code snapshot: a smoke never resumes another
 else
   STEPS=88 TAG=grpo27b-std-p06
 fi
