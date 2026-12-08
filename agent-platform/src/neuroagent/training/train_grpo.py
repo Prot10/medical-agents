@@ -319,6 +319,10 @@ class Sequence:
     correction_turns: int = 0
     rerender_mismatches: int = 0
     rerender_example: tuple[str, str] | None = None
+    # Turns whose next prompt, as the sampler tokenized it, is not the trainer's sequence up to that point (8 Dec 2026:
+    # the first token of turns >= 2 had trainer log-prob about -14 against about 0 in the sampler).
+    token_prefix_mismatches: int = 0
+    token_prefix_example: dict[str, Any] | None = None
 
 
 def _base_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -358,8 +362,8 @@ def assemble_sequence(tokenizer, records: list[TurnRecord], template_kwargs: dic
     completion: list[int] = []
     mask: list[int] = []
     logprobs: list[float] = []
-    mismatches = corrections = rerenders = 0
-    example = None
+    mismatches = corrections = rerenders = token_mismatches = 0
+    example = token_example = None
     for index, record in enumerate(accepted):
         completion += record.token_ids
         mask += [1] * len(record.token_ids)
@@ -395,6 +399,19 @@ def assemble_sequence(tokenizer, records: list[TurnRecord], template_kwargs: dic
         completion += ids
         mask += [0] * len(ids)
         logprobs += [0.0] * len(ids)
+        if not (corrected or rerendered):
+            # The trainer conditions the next action on prompt + completion so far; the sampler conditioned it on the
+            # next request's own prompt tokens. Text equality is checked above; this checks the tokens.
+            built, sampled = list(records[0].prompt_ids) + completion, list(following.prompt_ids)
+            if built != sampled:
+                token_mismatches += 1
+                if token_example is None:
+                    at = next((i for i, (a, b) in enumerate(zip(built, sampled)) if a != b), min(len(built), len(sampled)))
+                    token_example = {
+                        "at": at, "built_len": len(built), "sampled_len": len(sampled),
+                        "built": tokenizer.convert_ids_to_tokens(built[max(0, at - 8):at + 8]),
+                        "sampled": tokenizer.convert_ids_to_tokens(sampled[max(0, at - 8):at + 8]),
+                    }
     return Sequence(
         # The canonical prompt is the first request's: a retry of the first turn carries the
         # correction, which is a conditioning mismatch like any other and must not become the
@@ -409,6 +426,8 @@ def assemble_sequence(tokenizer, records: list[TurnRecord], template_kwargs: dic
         correction_turns=corrections,
         rerender_mismatches=rerenders,
         rerender_example=example,
+        token_prefix_mismatches=token_mismatches,
+        token_prefix_example=token_example,
     )
 
 
@@ -847,8 +866,8 @@ def build_trainer(
 
         output = {"prompt_ids": [], "completion_ids": [], "logprobs": [], "env_mask": [], "episode": []}
         trainer._env_masks = {}
-        mismatches = turns = dropped = truncated_turns = corrections = rerenders = 0
-        rerender_example = None
+        mismatches = turns = dropped = truncated_turns = corrections = rerenders = token_mismatches = 0
+        rerender_example = token_example = None
         rollout_dir = Path(output_dir, "rollouts")
         rollout_dir.mkdir(exist_ok=True)
         rows = []
@@ -891,6 +910,8 @@ def build_trainer(
             corrections += sequence.correction_turns
             rerenders += sequence.rerender_mismatches
             rerender_example = rerender_example or sequence.rerender_example
+            token_mismatches += sequence.token_prefix_mismatches
+            token_example = token_example or sequence.token_prefix_example
             dropped += sequence.dropped_retry_tokens
             turns += sequence.turns
         with open(rollout_dir / f"step-{trainer.state.global_step:04d}.jsonl", "w") as handle:
@@ -906,6 +927,10 @@ def build_trainer(
         trainer._log_metric("rollout/conditioning_mismatch_rate", mismatches / max(1, turns))
         trainer._log_metric("rollout/correction_turn_rate", corrections / max(1, turns))
         trainer._log_metric("rollout/rerender_mismatch_rate", rerenders / max(1, turns))
+        trainer._log_metric("rollout/token_prefix_mismatch_rate", token_mismatches / max(1, turns))
+        if token_example is not None:
+            with open(Path(output_dir, "token_prefix_examples.jsonl"), "a") as handle:
+                handle.write(json.dumps({"step": trainer.state.global_step, **token_example}) + "\n")
         for key in ("swap_out_seconds", "swap_in_seconds", "adapter_load_seconds", "wait_seconds"):
             if key in stats:
                 trainer._log_metric(f"rollout/{key}", stats[key])
