@@ -1,6 +1,6 @@
 #!/bin/bash
 # Kernel benchmark in an HTCondor GPU job (Andrea, 8 Dec 2026: every free speed-up on every GPU). The i-th model
-# of MODELS runs on the job's i-th GPU through every configuration of bench_kernels.py: first the old stack
+# of MODELS runs on the job's i-th GPU (all on the first, in turn, when there are fewer GPUs) through every configuration of bench_kernels.py: first the old stack
 # (OLD_SNAP's venv, pure-torch short convolution) as the time baseline, then the new stack.
 #   MODELS="qwen3.5-27b" OLD_SNAP=/eos/.../code/<old>.tar.gz SNAP=/eos/.../code/<new>.tar.gz bash bench_kernels_htcondor.sh
 set -uo pipefail
@@ -49,7 +49,11 @@ run() {  # gpu model
     mark "$model $spec done"
   done
 }
-i=0
-for m in $MODELS; do run $i "$m" & i=$((i + 1)); done
-wait
+if [ ${#idx[@]} -ge "$(echo $MODELS | wc -w)" ]; then
+  i=0
+  for m in $MODELS; do run $i "$m" & i=$((i + 1)); done
+  wait
+else  # fewer GPUs than models: one after the other on the first
+  for m in $MODELS; do run 0 "$m"; done
+fi
 mark "EXIT=done"
