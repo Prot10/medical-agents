@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 COND = {"ischemic_stroke": "ISCH", "subarachnoid_hemorrhage": "SAH", "status_epilepticus": "SE", "guillain_barre": "GBS",
         "multiple_sclerosis": "MS", "focal_epilepsy_temporal": "FEPI", "hepatic_encephalopathy": "HEP",
         "functional_neurological_disorder": "FND", "bacterial_meningitis": "BACT", "syncope_cardiac": "SYNC", "brain_tumor_glioma": "GLIO"}

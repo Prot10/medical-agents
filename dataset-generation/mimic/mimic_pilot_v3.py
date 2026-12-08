@@ -35,7 +35,7 @@ from pathlib import Path
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
+ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 from general_audit import DX_ABBREVIATIONS  # noqa: E402
 from mimic_neuro import neuro_condition  # noqa: E402

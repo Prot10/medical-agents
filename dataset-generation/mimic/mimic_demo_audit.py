@@ -5,7 +5,7 @@ this measures what the structured tables alone can serve as tool outputs, and wh
 exist only as an order whose result lives in the credentialed Note module.
 
     uv run --no-project --with pandas python -I \
-        agent-platform/scripts/external_datasets/mimic_demo_audit.py \
+        dataset-generation/mimic/mimic_demo_audit.py \
         data/external outputs/external_datasets/mimic_demo.csv
 """
 

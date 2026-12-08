@@ -18,7 +18,7 @@ from pathlib import Path
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
+ROOT = HERE.parents[1]
 
 # Top-level discharge-summary sections, in document order.
 TOP = ["Allergies", "Chief Complaint", "Major Surgical or Invasive Procedure", "History of Present Illness",

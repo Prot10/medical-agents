@@ -223,7 +223,7 @@ the clinical-policy harness (`d1246ff3`, 1 Sep 2026). Their checks live on in (4
 
 ```bash
 # 1. the ground truth is attainable             -> 600/600 cases pass
-uv run python data/review/round-2026-10/bin/perfect_agent.py --all
+uv run python agent-platform/scripts/validation/perfect_agent.py --all
 
 # 2. the gates that keep it that way (schemas, vocabulary, mirror, serving, catalogue prose)
 uv run pytest agent-platform/tests packages/neuroagent-schemas/tests -q
@@ -251,8 +251,8 @@ when to order it: that knowledge is what the benchmark measures.
 Until 4 Nov 2026 the prose had been written against the 20 conditions (the tap test of NPH, the
 teratoma of anti-NMDAR encephalitis, the glioma molecular algorithm, the functional disorder,
 syncope). With the model forced to answer on its first turn, removing the prose changed the
-diagnosis rate of the NPH, glioma and FND cases (`scripts/paper/catalogue_cue.py`,
-`docs/paper/catalogue-cue.md`). The descriptions were rewritten to the rule above, in the tool
+diagnosis rate of the NPH, glioma and FND cases (`analyses/catalogue-cue/catalogue_cue.py`,
+`analyses/catalogue-cue/README.md`). The descriptions were rewritten to the rule above, in the tool
 classes and identically in the review-app mirror (`review_api/services/tool_io.py`).
 `tests/test_catalogue_prose.py` fails if a description names a benchmark condition or one of its
 defining associations; enum members quoted in the prose are not prose and are skipped.

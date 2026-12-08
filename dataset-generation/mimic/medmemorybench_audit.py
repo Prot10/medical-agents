@@ -5,7 +5,7 @@ first treatment start), the diagnostic studies mentioned in it, and which NeuroB
 tool each study would map to. Writes one row per persona.
 
     uv run --no-project --with pandas --with pyarrow python -I \
-        agent-platform/scripts/external_datasets/medmemorybench_audit.py \
+        dataset-generation/mimic/medmemorybench_audit.py \
         data/external/medmemorybench/data/en outputs/external_datasets/medmemorybench.csv
 """
 

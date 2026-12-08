@@ -7,7 +7,7 @@ case of the same condition and kept ``draft``; the clinicians' real orders are s
 it as a reference trajectory. Credentialed inputs must only run on local or CERN-hosted models.
 
     uv run --no-project --with pandas --with pydantic python -I \
-        agent-platform/scripts/external_datasets/mimic_to_neurobench.py \
+        dataset-generation/mimic/mimic_to_neurobench.py \
         --root data/external --hadm 22484749 --template data/neurobench/cases/ISCH-STR-M01.json \
         --out outputs/external_datasets/cases
 """

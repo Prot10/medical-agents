@@ -4,7 +4,7 @@
 
 Task 07, 9 Nov 2026. This document replaces `06_methods.md` and stands alone. It gives counts and rules only and contains no record content.
 
-Every number below comes from a script in `~/projects/ma-mimic/agent-platform/scripts/external_datasets/`. The commands are in `07_pilot.md`; the machine-readable aggregates are in `07_flow.json`.
+Every number below comes from a script in `dataset-generation/mimic/` (run from the rockhopper checkout `~/projects/ma-mimic`, where the folder was then `agent-platform/scripts/external_datasets/`). The commands are in `07_pilot.md`; the machine-readable aggregates are in `07_flow.json`.
 
 ## 1. Data sources and data use
 

@@ -162,7 +162,7 @@ def assess_kinds(cond: str) -> dict:
     """The assessment types the condition's templates require (>= half of its cases)."""
     import collections
     import json
-    root = HERE.parents[2] / "data/neurobench/cases"
+    root = HERE.parents[1] / "data/neurobench/cases"
     files = sorted(root.glob(f"{cond}-*.json"))
     c = collections.Counter()
     for f in files:

@@ -37,7 +37,7 @@ used.
 
 ## Measured, one case at a time
 
-Scripts: `agent-platform/scripts/external_datasets/general_audit.py` writes one row per admission
+Scripts: `dataset-generation/mimic/general_audit.py` writes one row per admission
 to `outputs/external_datasets/{mimic_demo,medlocomo}_general.csv`.
 
 An admission counts as a **diagnostic episode** when it is:
@@ -210,7 +210,7 @@ Research" course); both courses passed on 28 Oct 2026 and the completion report 
 the same day (PhysioNet: "Under review"), with the CITI login e-mail (UPF) added and verified
 on the PhysioNet account. The data go to `/eos/user/a/aprotani/physionet` (mode 700; only the CERN backup
 service `cback` has read access), not to `/eos/project-d/diagbox`, which the diagbox group can
-read. Download with `agent-platform/scripts/external_datasets/physionet_download.sh aprotani` on
+read. Download with `dataset-generation/mimic/physionet_download.sh aprotani` on
 lxplus. **Update, 5 Nov 2026:** training approved; downloaded as HTCondor jobs
 (`physionet_download.sub`, one per folder) because tmux on lxplus dies with the SSH login. Note,
 ED and CDM are complete with checksums OK; MIMIC-IV hosp and icu were still downloading that
@@ -406,7 +406,7 @@ summary.
 
 ### Case-by-case: the demo
 
-Audit: `agent-platform/scripts/external_datasets/mimic_demo_audit.py` →
+Audit: `dataset-generation/mimic/mimic_demo_audit.py` →
 `outputs/external_datasets/mimic_demo.csv` (one row per admission).
 
 - 275 admissions. 97 carry a neuro code anywhere, 28 have it as the principal diagnosis and 39
@@ -425,7 +425,7 @@ Audit: `agent-platform/scripts/external_datasets/mimic_demo_audit.py` →
 
 ### Prototype conversion
 
-`agent-platform/scripts/external_datasets/mimic_to_neurobench.py` takes one admission and writes
+`dataset-generation/mimic/mimic_to_neurobench.py` takes one admission and writes
 a NeuroBench v2 case plus a gap report. The policy is transferred from a NeuroBench case of the
 same condition and stays `draft`; the clinicians' real orders are stored as a reference
 trajectory. Both demo cases **validate against `NeuroBenchCase`**:
@@ -487,7 +487,7 @@ the tens to low hundreds. ALS, FTD, ALZ, PD and VASC will mostly appear as admis
 complications of a known disease, so they will be scarce as diagnostic cases. NMDAR will be very
 rare.
 
-`agent-platform/scripts/external_datasets/mimic_cohort.py` gives the exact numbers per condition
+`dataset-generation/mimic/mimic_cohort.py` gives the exact numbers per condition
 and per filter on the first day of access. It reads the compressed CSVs with DuckDB and was
 tested on the demo.
 
@@ -556,7 +556,7 @@ is not pursued (see the verdict table); the numbers below are the ones it measur
 
 ## MedMemoryBench
 
-Audit: `agent-platform/scripts/external_datasets/medmemorybench_audit.py` →
+Audit: `dataset-generation/mimic/medmemorybench_audit.py` →
 `outputs/external_datasets/medmemorybench.csv`, one row per persona (20).
 
 - These are synthetic one-year chronic-care chats, built for memory questions (1,939 queries).
@@ -939,7 +939,7 @@ embolization steps, sedation, nursing, diet, drugs.)
 ## A free-order baseline (proposed 6 Nov 2026)
 
 SDBench gives its agents no menu: they ask for any test in free text and a gatekeeper LLM answers.
-Our agents pick from 16 tools whose enums list 388 terms, and `docs/paper/catalogue-cue.md`
+Our agents pick from 16 tools whose enums list 388 terms, and `analyses/catalogue-cue/README.md`
 (4 Nov) showed the catalogue itself carries a cue (the NMDAR antibody tests, for one). A baseline with one tool,
 `request_test(test: str, details: str)`, measures how much the menu helps or steers the panel.
 
@@ -1036,7 +1036,7 @@ order asked for serum and CSF), and "brain MRI including orbits" is sometimes on
 two. Probe outputs: rockhopper
 `outputs/paper/free_order_panel/probe_v{4,5}.txt`.
 
-Panel run (started 7 Nov 2026, 14:03): `scripts/paper/free_order_queue.sh` on rockhopper in tmux
+Panel run (started 7 Nov 2026, 14:03): `analyses/free-order/free_order_queue.sh` on rockhopper in tmux
 `panel`. Granite, Gemma, then Qwen: each gets the menu profile (`policy-*`) and the free-order
 profile, 600 cases × seeds 1–3, concurrency 16, draft policies, prompt v5, all on the same code.
 Outputs go to `outputs/paper/free_order_panel/<model>/`, with `compare.txt` per model and progress
@@ -1120,12 +1120,12 @@ copied from `report/07_methods.md` in that EOS workspace (not in this repository
 
 ```bash
 # Raw downloads live in data/external/ (gitignored): hf download, git clone, wget from physionet.org/files/<project>/<version>/
-uv run --no-project --with pandas --with pyarrow python -I agent-platform/scripts/external_datasets/medmemorybench_audit.py data/external/medmemorybench/data/en outputs/external_datasets/medmemorybench.csv
-uv run --no-project --with pandas python -I agent-platform/scripts/external_datasets/general_audit.py data/external outputs/external_datasets
+uv run --no-project --with pandas --with pyarrow python -I dataset-generation/mimic/medmemorybench_audit.py data/external/medmemorybench/data/en outputs/external_datasets/medmemorybench.csv
+uv run --no-project --with pandas python -I dataset-generation/mimic/general_audit.py data/external outputs/external_datasets
 # medlocomo_audit.py was removed in November 2026 (MedLoCoMo not pursued); its last output is the MedLoCoMo section above
-uv run --no-project --with pandas python -I agent-platform/scripts/external_datasets/mimic_demo_audit.py data/external outputs/external_datasets/mimic_demo.csv
-uv run --no-project --with duckdb --with pandas python -I agent-platform/scripts/external_datasets/mimic_cohort.py --hosp data/external/mimic-iv-demo/hosp --ed data/external/mimic-iv-ed-demo/ed
-uv run --no-project --with pandas python -I agent-platform/scripts/external_datasets/mimic_to_neurobench.py --root data/external --hadm 22484749 --template data/neurobench/cases/ISCH-STR-M01.json --out outputs/external_datasets/cases
+uv run --no-project --with pandas python -I dataset-generation/mimic/mimic_demo_audit.py data/external outputs/external_datasets/mimic_demo.csv
+uv run --no-project --with duckdb --with pandas python -I dataset-generation/mimic/mimic_cohort.py --hosp data/external/mimic-iv-demo/hosp --ed data/external/mimic-iv-ed-demo/ed
+uv run --no-project --with pandas python -I dataset-generation/mimic/mimic_to_neurobench.py --root data/external --hadm 22484749 --template data/neurobench/cases/ISCH-STR-M01.json --out outputs/external_datasets/cases
 ```
 
 Run from the repository root. On the full database, `mimic_cohort.py` also takes `--note` and

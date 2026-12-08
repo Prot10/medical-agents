@@ -34,7 +34,8 @@ dataset-generation/
 │   ├── prompt_template.md           # Template for synthetic case generation
 │   └── prompt_template_seeded.md    # Template for real-case-seeded generation
 ├── criteria_packs/                  # Per-condition clinical criteria packs (one .md per condition)
-├── seeds/                           # Real-case seeds (per-condition subdirs, tracked in git)
+├── seeds/                           # Real-case seeds of the seeded cases in the benchmark (44; unused seeds removed 8 Dec 2026)
+├── mimic/                           # MIMIC-IV → NeuroBench pipeline (100 cases; order in MIMIC_PIPELINE.md) and the Oct 2026 dataset audits
 ├── prompts/                         # Assembled prompts (NOT tracked in git — see note below)
 ├── src/neurobench_gen/
 │   ├── build_prompt.py              # Assembles synthetic prompts from YAML + schema

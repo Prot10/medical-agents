@@ -6,7 +6,7 @@ results an agent could request and a final diagnosis to score? One row per admis
 and counts only. (The MedLoCoMo half was removed on 13 Nov 2026: that source is not pursued.)
 
     uv run --no-project --with pandas python -I \
-        agent-platform/scripts/external_datasets/general_audit.py data/external outputs/external_datasets
+        dataset-generation/mimic/general_audit.py data/external outputs/external_datasets
 """
 
 from __future__ import annotations

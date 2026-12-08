@@ -7,7 +7,7 @@ tools (head imaging report, CSF, EEG order, ECG). Runs on the compressed CSVs wi
 so the full database needs no import. Prints counts only.
 
     uv run --no-project --with duckdb --with pandas python -I \
-        agent-platform/scripts/external_datasets/mimic_cohort.py \
+        dataset-generation/mimic/mimic_cohort.py \
         --hosp data/external/mimic-iv-demo/hosp --ed data/external/mimic-iv-ed-demo/ed \
         [--note /path/to/mimic-iv-note/note] [--ecg /path/to/mimic-iv-ecg]
 """

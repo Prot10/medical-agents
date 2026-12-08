@@ -31,9 +31,9 @@ import pandas as pd
 import yaml
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
+ROOT = HERE.parents[1]
 for p in (ROOT / "agent-platform/src", ROOT / "packages/neuroagent-schemas/src", ROOT / "agent-platform/scripts/validation",
-          ROOT / "data/review/round-2026-10/bin", HERE):
+          HERE):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 

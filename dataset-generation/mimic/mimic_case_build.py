@@ -30,9 +30,9 @@ import pandas as pd
 import yaml
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
+ROOT = HERE.parents[1]
 for p in (ROOT / "agent-platform/src", ROOT / "packages/neuroagent-schemas/src", ROOT / "agent-platform/scripts/validation",
-          ROOT / "data/review/round-2026-10/bin", HERE):
+          HERE):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
@@ -628,7 +628,7 @@ def build_all(a) -> None:
 
 
 def perfect_agent(cases_dir: Path, cid: str) -> tuple[list[str], list[str]]:
-    """The repository's perfect-agent check (data/review/round-2026-10/bin/perfect_agent.py) on a case dir."""
+    """The repository's perfect-agent check (agent-platform/scripts/validation/perfect_agent.py) on a case dir."""
     import perfect_agent as pa
     pa.CASES = cases_dir
     return pa.check(cid)
