@@ -45,7 +45,9 @@ SP=$(python -c 'import site; print(site.getsitepackages()[0])')
 export VLLM_CUDART_SO_PATH=$SP/nvidia/cu13/lib/libcudart.so.13
 grep -rl 'def find_loaded_library' "$SP" --include='*.py' \
   | xargs sed -i 's/if lib_name in line:/if lib_name in line and "_stub" not in line:/'
-grep -rq '"_stub" not in line' "$SP/vllm" || { mark "EXIT=cudart-patch"; exit 1; }
+# vLLM 0.32 already skips the stub itself (vllm/utils/system_utils.py); the copy patched here is flashinfer's.
+# Stop if any unpatched copy is left.
+! grep -rlq --include='*.py' 'if lib_name in line:$' "$SP" || { mark "EXIT=cudart-patch"; exit 1; }
 python -c "import torch,vllm,trl,peft;print(torch.__version__,torch.version.cuda,vllm.__version__,trl.__version__,peft.__version__)" > "$L/env.txt" 2>&1
 python -c "from huggingface_hub import snapshot_download as s; print(s('Qwen/Qwen3.5-27B'))" >> "$L/env.txt" 2>&1 \
   || { mark "EXIT=model-download"; cp "$L/env.txt" "$OUT/"; exit 1; }
