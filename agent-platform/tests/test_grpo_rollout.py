@@ -25,6 +25,9 @@ class CharTokenizer:
     def __call__(self, text, add_special_tokens=False):
         return {"input_ids": [ord(c) for c in text]}
 
+    def convert_ids_to_tokens(self, ids):
+        return [chr(i) for i in ids]
+
     def apply_chat_template(self, messages, tools=None, tokenize=False, add_generation_prompt=False, **kwargs):
         text = "".join(f"<{m['role']}>{m.get('content') or ''}</{m['role']}>" for m in messages)
         return text + ("<assistant>" if add_generation_prompt else "")
@@ -53,6 +56,7 @@ def test_sequence_keeps_model_tokens_and_masks_environment_text():
     assert seq.env_mask == [1] * len("CALL</assistant>") + [0] * len("<tool>obs</tool><assistant>") + [1] * len("DONE</assistant>")
     assert seq.logprobs[: len("CALL</assistant>")] == [-0.5] * len("CALL</assistant>")
     assert seq.conditioning_mismatches == 0 and seq.dropped_retry_tokens == 0 and seq.turns == 2
+    assert seq.segments == [(records[0].prompt_ids, 0, len(seq.completion_ids))]  # one forward, as before
 
 
 def test_rerendered_action_mismatch_is_counted_not_fatal():
@@ -65,7 +69,13 @@ def test_rerendered_action_mismatch_is_counted_not_fatal():
     ]
     seq = assemble_sequence(tok, records)
     assert seq.conditioning_mismatches == 1
-    assert "".join(chr(i) for i in seq.completion_ids).startswith("CALL</assistant><tool>obs</tool>")
+    # The second action was sampled from the re-rendered history: it opens a segment on that exact prompt.
+    assert "".join(chr(i) for i in seq.completion_ids) == "CALL</assistant>DONE</assistant>"
+    assert seq.segments == [
+        (records[0].prompt_ids, 0, len("CALL</assistant>")),
+        (records[1].prompt_ids, len("CALL</assistant>"), len("CALL</assistant>DONE</assistant>")),
+    ]
+    assert seq.token_prefix_mismatches == 1
 
 
 def test_rejected_attempts_are_dropped_and_corrections_do_not_enter_the_sequence():
@@ -80,11 +90,13 @@ def test_rejected_attempts_are_dropped_and_corrections_do_not_enter_the_sequence
     ]
     seq = assemble_sequence(tok, records)
     text = "".join(chr(i) for i in seq.completion_ids)
-    assert text == "CALL</assistant><tool>obs</tool><assistant>DONE</assistant>"
+    assert text == "CALL</assistant>DONE</assistant>"
     assert seq.dropped_retry_tokens == len("prose")
     assert seq.conditioning_mismatches == 1  # the accepted retry was conditioned on the correction
     assert seq.turns == 2
-    assert seq.prompt_ids == records[0].prompt_ids  # the canonical prompt, not the retry's corrected one
+    assert seq.prompt_ids == records[0].prompt_ids  # the group's prompt, not the retry's corrected one
+    # The retry is scored on the prompt that carried the correction, the next action on the transcript without it.
+    assert [context for context, _, _ in seq.segments] == [records[1].prompt_ids, records[2].prompt_ids]
 
 
 def test_reward_funcs_score_episodes_from_the_extra_field():

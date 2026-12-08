@@ -58,6 +58,7 @@ from .prefix_packing import (
     packed_logits_to_keep,
     packing_config,
     row_logps,
+    segment_logps,
     split_by_budget,
 )
 
@@ -323,6 +324,9 @@ class Sequence:
     # the first token of turns >= 2 had trainer log-prob about -14 against about 0 in the sampler).
     token_prefix_mismatches: int = 0
     token_prefix_example: dict[str, Any] | None = None
+    # (context token ids, start, end): completion_ids[start:end] continue exactly `context`, the prompt the sampler
+    # was given for the segment's first turn (Andrea, 8 Dec 2026: train on the harness's own prompts, no divergence).
+    segments: list[tuple[list[int], int, int]] = field(default_factory=list)
 
 
 def _base_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -332,14 +336,17 @@ def _base_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def assemble_sequence(tokenizer, records: list[TurnRecord], template_kwargs: dict[str, Any] | None = None) -> Sequence:
-    """One training sequence per episode.
+    """One training sequence per episode, every action conditioned on the exact tokens the sampler saw.
 
-    The model's own tokens stand for every accepted action; the environment text between actions
-    is rendered from the canonical transcript (masked) and tokenized at the boundary where
-    generation started. Rejected attempts (retried with a correction) are dropped from the
-    sequence and counted. A turn whose conditioning differed from the sequence (a correction in
-    its prompt, or a template re-rendering of the action that differs from the sampled text) is
-    counted as a conditioning mismatch; the importance-sampling correction covers the rest.
+    The harness re-renders past actions from the transcript (free text before a tool call is not kept, the chat
+    template rewrites tool arguments) and adds transient messages (a correction after an invalid action, the
+    final-turn instruction). A sequence that simply concatenated the sampled tokens would therefore train later
+    turns on a history the model never saw (8 Dec 2026: trainer log-prob of a turn's first token -7.6 against
+    -0.22 in the sampler, 36% of turns). So the sequence is cut into segments: a turn whose prompt, as the sampler
+    tokenized it, continues the segment so far is appended with the environment tokens in between (masked, taken
+    from that prompt, never re-tokenized); any other turn opens a new segment whose context is its own prompt.
+    The trainer forwards each segment over its context (`segments`), so every action token is scored on exactly
+    the context it was sampled from. Rejected attempts (retried with a correction) are dropped and counted.
     """
     template_kwargs = template_kwargs or {}
 
@@ -362,14 +369,41 @@ def assemble_sequence(tokenizer, records: list[TurnRecord], template_kwargs: dic
     completion: list[int] = []
     mask: list[int] = []
     logprobs: list[float] = []
-    mismatches = corrections = rerenders = token_mismatches = 0
-    example = token_example = None
-    for index, record in enumerate(accepted):
+    segments: list[list] = []
+    context: list[int] | None = None  # the current segment's context followed by its completion tokens
+    breaks = 0
+    token_example = None
+    for record in accepted:
+        prompt = list(record.prompt_ids)
+        if context is not None and prompt[: len(context)] == context:
+            delta = prompt[len(context):]
+            completion += delta
+            mask += [0] * len(delta)
+            logprobs += [0.0] * len(delta)
+        else:
+            if context is not None:
+                breaks += 1
+                if token_example is None:
+                    at = next((i for i, (a, b) in enumerate(zip(context, prompt)) if a != b), min(len(context), len(prompt)))
+                    token_example = {
+                        "at": at, "built_len": len(context), "sampled_len": len(prompt),
+                        "built": tokenizer.convert_ids_to_tokens(context[max(0, at - 8):at + 8]),
+                        "sampled": tokenizer.convert_ids_to_tokens(prompt[max(0, at - 8):at + 8]),
+                    }
+                segments[-1][2] = len(completion)
+            segments.append([prompt, len(completion), None])
+        context = prompt + list(record.token_ids)
         completion += record.token_ids
         mask += [1] * len(record.token_ids)
         logprobs += record.logprobs
-        if index + 1 == len(accepted):
-            break
+    if segments:
+        segments[-1][2] = len(completion)
+
+    # Diagnostics only: why the harness's next prompt differs from the sampled text (a correction or final-turn
+    # instruction in the prompt, or a template re-rendering of the action).
+    mismatches = corrections = rerenders = 0
+    example = None
+    for index, record in enumerate(accepted[:-1]):
         following = accepted[index + 1]
         # The canonical transcript is the one later turns see: the next record's messages, which
         # carry neither the correction appended for a retry nor a final-turn instruction.
@@ -388,34 +422,12 @@ def assemble_sequence(tokenizer, records: list[TurnRecord], template_kwargs: dic
         rerendered = not rendered_action.startswith(record.raw_text)
         corrections += corrected
         rerenders += rerendered
+        mismatches += corrected or rerendered
         if rerendered and example is None:
             example = (record.raw_text[-300:], rendered_action[-300:])
-        if corrected or rerendered:
-            mismatches += 1
-            delta = following.prompt_text[len(full):]
-        else:
-            delta = rendered_action[len(record.raw_text):] + following.prompt_text[len(full):]
-        ids = tokenizer(delta, add_special_tokens=False)["input_ids"]
-        completion += ids
-        mask += [0] * len(ids)
-        logprobs += [0.0] * len(ids)
-        if not (corrected or rerendered):
-            # The trainer conditions the next action on prompt + completion so far; the sampler conditioned it on the
-            # next request's own prompt tokens. Text equality is checked above; this checks the tokens.
-            built, sampled = list(records[0].prompt_ids) + completion, list(following.prompt_ids)
-            if built != sampled:
-                token_mismatches += 1
-                if token_example is None:
-                    at = next((i for i, (a, b) in enumerate(zip(built, sampled)) if a != b), min(len(built), len(sampled)))
-                    token_example = {
-                        "at": at, "built_len": len(built), "sampled_len": len(sampled),
-                        "built": tokenizer.convert_ids_to_tokens(built[max(0, at - 8):at + 8]),
-                        "sampled": tokenizer.convert_ids_to_tokens(sampled[max(0, at - 8):at + 8]),
-                    }
     return Sequence(
-        # The canonical prompt is the first request's: a retry of the first turn carries the
-        # correction, which is a conditioning mismatch like any other and must not become the
-        # sequence's prefix (the group shares one prompt).
+        # The row's prompt is the first request's, shared by the group; a retried first turn is a segment of its
+        # own whose context carries the correction.
         prompt_ids=records[0].prompt_ids,
         completion_ids=completion,
         env_mask=mask,
@@ -426,8 +438,9 @@ def assemble_sequence(tokenizer, records: list[TurnRecord], template_kwargs: dic
         correction_turns=corrections,
         rerender_mismatches=rerenders,
         rerender_example=example,
-        token_prefix_mismatches=token_mismatches,
+        token_prefix_mismatches=breaks,
         token_prefix_example=token_example,
+        segments=[(context_ids, start, stop) for context_ids, start, stop in segments],
     )
 
 
@@ -645,6 +658,32 @@ def build_trainer(
             if self_packing_enabled and model.config._attn_implementation != implementation:
                 model.set_attn_implementation(implementation)
 
+        def _multi_segment(self, ids, att, logits_to_keep):
+            """The row's segments when its actions were sampled from more than the row's own prompt, else None."""
+            total = ids.size(0)
+            valid = int(att[total - logits_to_keep:].sum().item())
+            segments = self._segments.get(tuple(ids[total - logits_to_keep:][:valid].tolist()))
+            if not segments:
+                return None
+            prompt = ids[: total - logits_to_keep][att[: total - logits_to_keep].bool()].tolist()
+            if len(segments) == 1 and segments[0][0] == prompt:
+                return None
+            return segments
+
+        def _segment_logps(self, model, completion, segments, supervised, logits_to_keep, compute_entropy):
+            """Each segment forwarded over the exact prompt the sampler was given (see assemble_sequence)."""
+            self._use_attention(model, "sdpa")
+            forward_started = time.perf_counter()
+            logps, entropies, tokens = segment_logps(
+                model, completion, segments, supervised, logits_to_keep, temperature=self.temperature,
+                checkpointed=torch.is_grad_enabled(),
+            )
+            torch.cuda.synchronize()
+            self._log_metric("train/forward_seconds_per_row", time.perf_counter() - forward_started)
+            self._log_metric("train/row_tokens", float(tokens))
+            self._log_metric("train/segments_per_row", float(len(segments)))
+            return logps, (entropies if compute_entropy else torch.zeros_like(entropies))
+
         def _row_logps(self, model, ids, att, logits_to_keep, compute_entropy, attention="sdpa"):
             """Per-row path: one forward, vocabulary projection only at supervised positions."""
             total = ids.size(0)
@@ -653,9 +692,12 @@ def build_trainer(
             env_mask = self._env_masks.get(tuple(completion[:valid].tolist()))
             if env_mask is None:
                 raise RuntimeError("no environment mask recorded for a completion; rollout bookkeeping is broken")
+            supervised = [j for j, m in enumerate(env_mask) if m]
+            segments = self._multi_segment(ids, att, logits_to_keep)
+            if segments is not None:
+                return self._segment_logps(model, completion, segments, supervised, logits_to_keep, compute_entropy)
             logps = torch.zeros(logits_to_keep, device=ids.device, dtype=torch.float32)
             entropies = torch.zeros_like(logps)
-            supervised = [j for j, m in enumerate(env_mask) if m]
             if supervised:
                 keep = torch.tensor([total - logits_to_keep + j - 1 for j in supervised], device=ids.device)
                 self._use_attention(model, attention)  # sdpa by default: flash kernels, no per-length recompile
@@ -781,7 +823,11 @@ def build_trainer(
 
         def _chunk_logps(self, model, input_ids, attention_mask, logits_to_keep, compute_entropy):
             """One micro-batch: a packed group when the model allows it, per-row forwards otherwise."""
-            if self._packing is not None and input_ids.size(0) > 1:
+            # A packed group shares one prompt; a row whose actions were sampled from other prompts (see
+            # assemble_sequence) cannot be packed, so such a micro-batch goes row by row.
+            if self._packing is not None and input_ids.size(0) > 1 and not any(
+                self._multi_segment(input_ids[r], attention_mask[r], logits_to_keep) for r in range(input_ids.size(0))
+            ):
                 result = self._group_logps(model, input_ids, attention_mask, logits_to_keep, compute_entropy)
                 if verify_packing and not self._packing_verified:
                     with torch.no_grad():  # reference forwards only; their graphs would not fit next to the packed one
@@ -866,6 +912,8 @@ def build_trainer(
 
         output = {"prompt_ids": [], "completion_ids": [], "logprobs": [], "env_mask": [], "episode": []}
         trainer._env_masks = {}
+        trainer._segments = {}
+        segment_count = 0
         mismatches = turns = dropped = truncated_turns = corrections = rerenders = token_mismatches = 0
         rerender_example = token_example = None
         rollout_dir = Path(output_dir, "rollouts")
@@ -906,6 +954,8 @@ def build_trainer(
             output["env_mask"].append(sequence.env_mask)
             output["episode"].append(episode.model_dump_json())
             trainer._env_masks[tuple(sequence.completion_ids)] = sequence.env_mask
+            trainer._segments[tuple(sequence.completion_ids)] = sequence.segments
+            segment_count += len(sequence.segments)
             mismatches += sequence.conditioning_mismatches
             corrections += sequence.correction_turns
             rerenders += sequence.rerender_mismatches
@@ -928,6 +978,7 @@ def build_trainer(
         trainer._log_metric("rollout/correction_turn_rate", corrections / max(1, turns))
         trainer._log_metric("rollout/rerender_mismatch_rate", rerenders / max(1, turns))
         trainer._log_metric("rollout/token_prefix_mismatch_rate", token_mismatches / max(1, turns))
+        trainer._log_metric("rollout/segments_per_episode", segment_count / len(episodes))
         if token_example is not None:
             with open(Path(output_dir, "token_prefix_examples.jsonl"), "a") as handle:
                 handle.write(json.dumps({"step": trainer.state.global_step, **token_example}) + "\n")
@@ -1017,6 +1068,7 @@ def build_trainer(
         callbacks=[JsonlLog(), KeepAdapters()],
     )
     trainer._env_masks = {}
+    trainer._segments = {}
     trainer._packing = packing
     trainer._packing_verified = False
     generate_every = config.steps_per_generation * trainer.num_iterations

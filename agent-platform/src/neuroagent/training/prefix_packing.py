@@ -214,6 +214,41 @@ def row_logps(
     return head_logps(base, hidden, targets, temperature=temperature, chunk=chunk)
 
 
+def segment_logps(
+    model, completion: torch.Tensor, segments: Sequence[tuple[list[int], int, int]], supervised: list[int],
+    length: int, *, temperature: float = 1.0, checkpointed: bool = False, chunk: int = 512,
+) -> tuple[torch.Tensor, torch.Tensor, int]:
+    """Log-probs of a row whose actions were sampled from several prompts (an episode cut into segments).
+
+    `completion_ids[start:end]` continues `context` exactly as the sampler saw it, so each segment is one forward
+    over `context + completion[start:end]`, scored at its supervised positions. With `checkpointed`, a segment's
+    forward is recomputed in backward, so only one segment's activations are alive at a time (the cost is one
+    more forward per segment). Returns log-probs and entropies over `length` completion positions (zeros where
+    not supervised) and the number of tokens forwarded.
+    """
+    device = completion.device
+    logps = torch.zeros(length, device=device, dtype=torch.float32)
+    entropies = torch.zeros_like(logps)
+    tokens = 0
+    for context, start, end in segments:
+        positions = [j for j in supervised if start <= j < end]
+        if not positions:
+            continue
+        ids = torch.cat([torch.tensor(context, device=device, dtype=completion.dtype), completion[start:end]])
+        keep = torch.tensor([len(context) + j - start - 1 for j in positions], device=device)
+        targets = completion[positions]
+        tokens += ids.numel()
+
+        def forward(ids=ids, keep=keep, targets=targets):
+            return row_logps(model, ids, torch.ones_like(ids), keep, targets, temperature=temperature, chunk=chunk)
+
+        values, ent = checkpoint(forward, use_reentrant=False) if checkpointed else forward()
+        index = torch.tensor(positions, device=device)
+        logps = logps.index_put((index,), values)
+        entropies[index] = ent.detach()
+    return logps, entropies, tokens
+
+
 def packed_group_logps(
     model, packed: PackedGroup, keep: torch.Tensor, targets: torch.Tensor, *, temperature: float = 1.0,
     kernel_options: dict | None = None, chunk: int = 512,

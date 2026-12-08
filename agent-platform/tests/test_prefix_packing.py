@@ -18,6 +18,7 @@ from neuroagent.training.prefix_packing import (  # noqa: E402
     packed_logits_to_keep,
     packing_config,
     row_logps,
+    segment_logps,
     split_by_budget,
 )
 
@@ -138,3 +139,57 @@ def test_split_by_budget_keeps_sub_groups_under_the_token_budget():
         assert 8500 + sum(len(completions[i]) for i in g) <= 16000 or len(g) == 1
     assert groups == [[0, 1], [2, 3], [4, 5]]
     assert split_by_budget(8500, [[0] * 20000], budget=16000) == [[0]]  # oversize alone
+
+
+def _hybrid_or_granite():
+    """Qwen3.5's text model (gated delta net + attention) when this transformers has it, else Granite."""
+    try:
+        from transformers import Qwen3_5TextConfig
+    except ImportError:
+        from transformers import GraniteConfig
+
+        return _tiny(GraniteConfig, logits_scaling=16.0)
+    return _tiny(Qwen3_5TextConfig, layer_types=["linear_attention", "linear_attention", "linear_attention", "full_attention"])
+
+
+def test_segments_score_each_action_on_the_prompt_it_was_sampled_from():
+    """An episode whose second turn was sampled from a re-rendered history: its tokens are scored on that prompt."""
+    model = _hybrid_or_granite()
+    model.set_attn_implementation("sdpa")
+    torch.manual_seed(2)
+    prompt1 = torch.randint(3, 250, (15,)).tolist()
+    turn1 = torch.randint(3, 250, (6,)).tolist()
+    env = torch.randint(3, 250, (4,)).tolist()
+    turn2 = torch.randint(3, 250, (5,)).tolist()
+    turn3 = torch.randint(3, 250, (3,)).tolist()
+    # The sampler's second prompt re-renders turn 1 (different tokens), then the third continues it.
+    prompt2 = prompt1 + torch.randint(3, 250, (6,)).tolist() + env
+    prompt3 = prompt2 + turn2 + env
+    completion = turn1 + turn2 + env + turn3
+    supervised = [j for j in range(len(completion)) if not (len(turn1) + len(turn2) <= j < len(turn1) + len(turn2) + len(env))]
+    segments = [(prompt1, 0, len(turn1)), (prompt2, len(turn1), len(completion))]
+    expected = _per_row_logps(model, prompt1, [turn1]) + _per_row_logps(model, prompt2, [turn2]) + _per_row_logps(model, prompt3, [turn3])
+    expected = torch.cat(expected)
+    padded = torch.tensor(completion + [0, 0])  # the trainer's rows are right-padded
+    with torch.no_grad():
+        logps, entropies, tokens = segment_logps(model, padded, segments, supervised, len(padded), chunk=4)
+    assert tokens == len(prompt1) + len(turn1) + len(prompt2) + len(completion) - len(turn1)
+    assert torch.allclose(logps[supervised], expected, atol=1e-4, rtol=1e-4), (logps[supervised] - expected).abs().max()
+    unsupervised = [j for j in range(len(padded)) if j not in supervised]
+    assert (logps[unsupervised] == 0).all() and torch.isfinite(entropies).all()
+
+
+def test_checkpointed_segments_give_the_same_gradient():
+    model = _hybrid_or_granite()  # eval mode: no dropout, so both paths compute the same function
+    model.set_attn_implementation("sdpa")
+    torch.manual_seed(4)
+    prompt1, prompt2 = torch.randint(3, 250, (12,)).tolist(), torch.randint(3, 250, (16,)).tolist()
+    completion = torch.randint(3, 250, (9,))
+    segments = [(prompt1, 0, 4), (prompt2, 4, 9)]
+    grads = []
+    for checkpointed in (False, True):
+        model.zero_grad()
+        logps, _, _ = segment_logps(model, completion, segments, list(range(9)), 9, checkpointed=checkpointed)
+        logps.sum().backward()
+        grads.append(torch.cat([p.grad.flatten() for p in model.parameters() if p.grad is not None]))
+    assert torch.allclose(grads[0], grads[1], atol=1e-5, rtol=1e-4)
