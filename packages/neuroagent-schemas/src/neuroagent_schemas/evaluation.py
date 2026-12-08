@@ -8,12 +8,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .actions import ToolAction
+from .actions import StrictModel, ToolAction
 from .enums import Likelihood, SequenceSeverity
-
-
-class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
 
 
 class PolicyReviewStatus(str, Enum):

@@ -216,7 +216,7 @@ const NODES: ArchitectureNode[] = [
     accent: "emerald",
     x: 80,
     y: 43,
-    files: ["rules/rules_engine.py", "rules/pathway_checker.py", "config/hospital_rules/*"],
+    files: ["rules/rules_engine.py", "config/hospital_rules/*"],
     details: ["Five hospital profiles: Mayo, NHS, Charite, Todai, HC-FMUSP.", "Not part of the prompt, the environment or the reward.", "Kept as reference material for future protocol-conditioned experiments."],
   },
   {

@@ -50,7 +50,7 @@ Each hospital defines protocols for these neurological conditions:
 
 ## How rules affect the agent
 
-They do not. `RulesEngine.get_context()` can render a hospital's pathways as Markdown, and `rules/pathway_checker.py` (`PathwayChecker`) can check a list of tool calls against them, but neither is called by the harness, the benchmark runner or the reward.
+They do not. `RulesEngine.get_context()` can render a hospital's pathways as Markdown and `RulesEngine.check_compliance()` can check a list of tool calls against one, but neither is called by the harness, the benchmark runner or the reward.
 
 ## Adding a new hospital
 

@@ -213,14 +213,3 @@ class AnnotationStore:
                 )
             )
         return summaries
-
-    def list_all_reviewers(self, version: str) -> list[str]:
-        """List every reviewer code that has at least one stored review for ``version``."""
-        version_dir = self._root / self._validate_version(version)
-        if not version_dir.exists():
-            return []
-        return sorted(
-            entry.name
-            for entry in version_dir.iterdir()
-            if entry.is_dir() and _CODE_PATTERN.fullmatch(entry.name)
-        )

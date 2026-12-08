@@ -53,9 +53,6 @@ class AgentSectionConfig:
     def set_sha256(self) -> str:
         return hashlib.sha256(json.dumps(list(self.case_ids)).encode()).hexdigest()
 
-    def number_of(self, case_id: str) -> int:
-        return self.case_ids.index(case_id) + 1
-
     def case_at(self, number: int) -> NeuroBenchCase | None:
         if 1 <= number <= len(self.case_ids):
             return self.cases[self.case_ids[number - 1]]

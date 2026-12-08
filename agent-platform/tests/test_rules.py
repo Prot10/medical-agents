@@ -6,7 +6,6 @@ from neuroagent.rules.rules_engine import (
     AVAILABLE_HOSPITALS,
     RulesEngine,
 )
-from neuroagent.rules.pathway_checker import PathwayChecker
 
 
 RULES_DIR = "agent-platform/config/hospital_rules"
@@ -82,16 +81,6 @@ def test_compliance_missing(us_rules):
     assert not result.compliant
     assert "analyze_eeg" in result.missing_required
     assert "analyze_brain_mri" in result.missing_required
-
-
-def test_pathway_checker(us_rules):
-    checker = PathwayChecker(us_rules)
-    result = checker.check_case(
-        tools_called=["interpret_labs", "analyze_eeg", "analyze_brain_mri", "check_drug_interactions"],
-        condition="first_seizure",
-    )
-    assert result is not None
-    assert result.compliant
 
 
 def test_no_check_hospital_rules_in_steps():
