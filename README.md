@@ -1,95 +1,62 @@
 # NeuroAgent / NeuroBench
 
-NeuroBench is a physician-validated, 360-degree simulated-patient dataset and an executable benchmark for small open medical agents. The v2 implementation evaluates typed clinical actions, evidence discovery, safe test selection, stopping, cost and final assessment without requiring one golden trajectory or chain-of-thought.
+A correct diagnosis can hide a bad work-up: a model may name the right disease without the tests a neurologist would order, or after ordering many useless ones. This project measures the work-up, not only the answer, and trains a small open model to do it well.
 
-## What is implemented
+- **NeuroBench** is the benchmark: neurology cases in which an agent orders tests one at a time and then gives its assessment. Each case has a policy written for that case: the tests it requires, the tests that are reasonable, and the ones that are useless or harmful. The policies are reviewed by physicians.
+- **NeuroAgent** is the method: the same policy is the reward of reinforcement learning (GRPO). **NeuroAgent-9B** is Qwen3.5-9B trained this way. It is small enough for a hospital to run on its own hardware.
 
-- 600 schema-v2 neurology cases across 20 conditions.
-- A typed policy harness with standard, direct, narrative-only (no tools), ReAct-prompt and free-order (one free-text `request_test` tool) conditions, two baselines (rules in the prompt, multi-agent panel), and one transcript codec shared by inference and SFT.
-- An under-10B panel that is trained and compared: Qwen3.5-9B, IBM Granite 4.1 8B and Gemma 4 E4B. Larger untrained references are evaluated beside it (Qwen3.5-27B, Qwen3.8-27B, Gemma 4 31B, Granite 4.1 30B, Llama 3.3 70B FP8, gpt-oss-120b, MedGemma 2 26B, Qwen4-35B-A3B FP8, GLM-5.3-Flash through the CERN AI gateway), and Qwen3.5-4B is a smaller trained sibling. See [agent-platform/docs/models.md](agent-platform/docs/models.md).
-- Checked experiment profiles in `agent-platform/config/profiles` (model × loop; arbitrary model ids are rejected) and a batch runner that persists every episode.
-- A clinical-policy reward with safety caps and adequacy-gated efficiency.
-- Structured independent physician review and adjudication.
-- LoRA SFT over typed episodes and a single-GPU GRPO (RLVR) trainer: the benchmark loop as rollout on a colocated vLLM engine, DAPO loss.
-- A JSON API for profiles, runs, models, cases, hospitals and persisted episodes.
-- A dashboard in `web` for cases, policies, live and replayed episodes and the engineering reward.
-- A dedicated physician-review application in `web-review`.
+## What we want to show
 
-The architecture and experimental boundaries are documented in [agent-platform/docs/clinical-policy-harness.md](agent-platform/docs/clinical-policy-harness.md). The documentation index is [docs/README.md](docs/README.md).
+1. **A correct diagnosis can hide an incomplete work-up.** Untrained models, small and large, often reach the right diagnosis without the tests the case requires.
+2. **Rewarding the work-up teaches it without losing diagnoses.** NeuroAgent-9B orders more of the required tests, and more of its tests are ones the policy asks for. A model trained only on the right diagnosis and a low cost (the "outcome reward") keeps its diagnoses but saves money by leaving required tests out.
+3. **Physicians agree with the policy score.** Neurologists who do not know which model they are reading rate the work-ups, and they also solve cases themselves.
+4. **The gain carries over to real records.** 100 MIMIC-IV hospital admissions turned into cases, never used in training.
+5. **The gain comes from the reward.** The same 9B model with the rules in its prompt, trained to imitate reference episodes, or run as a multi-agent panel does not match it.
+
+Not claimed: clinical readiness, safety, superiority over physicians or frontier models, anything beyond neurology. The target journal is Nature Machine Intelligence.
+
+## What is in the benchmark
+
+- 600 synthetic cases across 20 neurological conditions. The split holds out whole conditions: 419 train, 60 validation, 119 test (four conditions never seen in training).
+- 100 MIMIC-IV admissions as external validation on real records (credentialed data, not in this repository).
+- 16 diagnostic tools (imaging, EEG, labs, CSF, cardiac tests, biopsy and others) answered from results prepared for each case. Every test has a price from Medicare reference rates.
+- A score for each episode: correct diagnosis, required and recommended tests, useless and harmful orders, order of the tests, cost and tokens.
+- Compared against NeuroAgent-9B: the untrained model, the outcome reward, rules in the prompt, imitation training, a multi-agent panel, two other small models (Granite 4.1 8B, Gemma 4 E4B) and larger untrained models up to 120B parameters.
+
+## Results so far (provisional)
+
+On the test split (119 cases × 3 seeds, 3 Dec 2026), the share of ordered tests that the policy justifies:
+
+| Model | Justified orders | Correct diagnoses |
+|---|---|---|
+| NeuroAgent-9B | 38% | 96%, the highest of all models |
+| Qwen3.5-9B untrained | 19% | |
+| Outcome reward (two runs) | 14%, 13% | |
+| Rules in the prompt / imitation / multi-agent panel | 20% / 32% / 32% | |
+| Qwen3.8-27B / Gemma 4 31B / Granite 4.1 30B / Llama 3.3 70B, untrained | 44% / 34% / 27% / 27% | |
+
+On the 100 MIMIC-IV admissions, NeuroAgent-9B gets 72.7% of the diagnoses right against 57.0% for the untrained model.
+
+None of these numbers is reportable yet. The policies are still drafts until two physicians approve each one, NeuroAgent-9B seeds 2 and 3 are still training, and the physician studies have not been done. The numbers come from `results/` and are tracked in `docs/decisions.md`.
+
+## Data and weights
+
+To be decided.
 
 ## Repository layout
 
 | Path | Content |
 |---|---|
-| `agent-platform/` | harness, reward, run API, review API, training code, profiles and tool configuration |
-| `packages/neuroagent-schemas/` | shared Pydantic models: cases, actions, episodes, policies |
-| `data/neurobench/` | the 600 cases and the split manifests |
-| `data/review/` | physician review rounds, review sets and tool reviews |
-| `dataset-generation/` | case authoring and validation; `seeds/` holds 44 seed cases, `mimic/` the MIMIC-IV → NeuroBench pipeline |
-| `web/` | dashboard for runs, episodes and rewards |
-| `web-review/` | physician review application |
-| `paper/` | the manuscript (`manuscript/`), the figures (`figures/`) and `nmi-notes.md` |
-| `results/` | collected run numbers: `collect.py`, `campaigns.yaml`, `runs.csv`, `summary.csv`, `case_stats/` |
-| `analyses/` | one folder per study, each with its code and a `README.md` |
-| `docs/` | documentation; `decisions.md` is the decision log |
-| `deployment/hostinger/` | deployment of the review app |
-| `deployment/rockhopper-status/` | live status page, run by cron on rockhopper |
+| `agent-platform/` | the harness, the reward, the run and review APIs, training code, model profiles and the tool catalogue |
+| `packages/neuroagent-schemas/` | shared data models: cases, actions, episodes, policies |
+| `data/neurobench/` | the 600 cases and the split |
+| `data/review/` | physician review rounds |
+| `dataset-generation/` | how the cases were written and checked; `mimic/` builds the MIMIC-IV cases |
+| `results/` | the collected numbers of every run |
+| `analyses/` | one folder per study, each with its code and findings |
+| `paper/` | the manuscript and its figures |
+| `docs/` | documentation; `docs/decisions.md` is the dated decision log |
+| `web/`, `web-review/` | run dashboard and physician review app |
+| `deployment/` | review app hosting and the live status page |
 
-## Setup
-
-```bash
-uv sync --all-packages --extra dev --extra training
-uv run pytest agent-platform/tests packages/neuroagent-schemas/tests
-```
-
-## Serve a model and run the benchmark
-
-```bash
-uv venv .venv-vllm --python 3.12 && uv pip install --python .venv-vllm/bin/python vllm
-HF_HOME=/dev/shm/hf agent-platform/scripts/runtime/serve_model.sh qwen3.5-9b
-uv run python -m neuroagent.evaluation.benchmark --profile policy-qwen3.5-9b \
-  --cases FEPI-TEMP-M01 SAH-M01 --output outputs/smoke/policy-qwen --allow-draft-policies
-```
-
-The run API exposes the same path over HTTP:
-
-```bash
-uv run uvicorn neuroagent.api.app:app --host 127.0.0.1 --port 8888
-```
-
-List `GET /api/v1/profiles`, then submit a case to `POST /api/v1/runs` (or `POST /api/v1/runs/stream` for the episode events as Server-Sent Events).
-
-## Dashboard
-
-```bash
-cd web
-npm ci
-npm run dev        # http://localhost:5173, proxies /api to port 8888
-```
-
-`npm run build` writes `web/dist`, which the run API then serves at `/`. The dashboard picks a checked profile, streams a run live, replays saved episodes and shows the policy reward; on draft policies that reward is an engineering check, never a reportable number.
-
-## Physician review
-
-```bash
-uv run uvicorn neuroagent.review_api.app:app --host 127.0.0.1 --port 8889
-cd web-review
-npm ci
-npm run dev
-```
-
-Synthetic cases begin as `draft`. A reportable policy requires two independent all-dimension approvals; disagreement is adjudicated by a third physician. Draft policies are scoreable only with `--allow-draft-policies`, and those numbers are not reportable.
-
-## GPU validation and training
-
-Follow the [A100 validation handoff](docs/A100_VALIDATION_HANDOFF.md) before running model or training experiments. It defines the environment capture, contract tests, the smoke matrix, reward checks, serving throughput measurements and required artifacts.
-
-No physician-approved episode file is committed. Candidate episodes are exported from benchmark runs and are training-eligible only with an explicit flag:
-
-```bash
-uv run python -m neuroagent.training.data.export_episodes --runs outputs/smoke/policy-qwen --output training_data/candidate_episodes.jsonl
-uv run python -m neuroagent.training.train_sft --model qwen3.5-9b \
-  --episodes training_data/candidate_episodes.jsonl --output /eos/project-d/diagbox/dvc/NeuroAgent/checkpoints/sft-qwen/qwen3.5-9b --allow-candidates
-```
-
-Weights are written to EOS only (the trainers refuse a local path). Serve the adapter from a RAM copy, `cp -r <eos adapter dir> /dev/shm/sft-qwen && LORA_ADAPTER=/dev/shm/sft-qwen LORA_NAME=sft-qwen3.5-9b serve_model.sh qwen3.5-9b`, and evaluate it with `--served-model sft-qwen3.5-9b`. GRPO runs with `python -m neuroagent.training.train_grpo` (see `agent-platform/scripts/training/README.md` and section 9 of the A100 handoff).
+How to run the harness, the benchmark and the training: [agent-platform/docs/clinical-policy-harness.md](agent-platform/docs/clinical-policy-harness.md) and the [documentation index](docs/README.md).

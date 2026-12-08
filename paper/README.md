@@ -1,35 +1,31 @@
-# NeuroAgent paper (Nature Machine Intelligence, Article)
+# The NeuroAgent paper
 
-Only the paper lives here. The numbers it quotes are in `results/`, the studies behind them in
-`analyses/`, the decision log in `docs/decisions.md`.
+An Article for Nature Machine Intelligence. Its argument: a correct diagnosis can hide a bad work-up, so we score the work-up against a per-case policy reviewed by physicians, and we use the same policy as the reward to train a small open model. NeuroAgent-9B orders the tests physicians ask for, and few others, without losing diagnoses. A model trained only on the right diagnosis and a low cost keeps its diagnoses but leaves required tests out.
 
-| Folder / file | Content |
+## Claims and the figure that carries each
+
+| | Claim | Figure |
+|---|---|---|
+| C1 | A correct diagnosis can hide an incomplete work-up, in small and large untrained models | Fig. 2 |
+| C2 | The policy reward teaches the required tests without losing diagnoses; the outcome reward keeps diagnoses and drops required tests | Fig. 3 |
+| C3 | Neurologists, blind to the model, rate NeuroAgent-9B's work-ups highest and agree with the policy score | Fig. 4 |
+| C4 | The gain carries over to 100 real MIMIC-IV admissions | Fig. 5 |
+| C5 | The gain comes from the reward, not from rules in the prompt, imitation or a multi-agent panel | Fig. 6 |
+
+Fig. 1 presents NeuroBench and one NeuroAgent-9B episode. Not claimed: clinical readiness, safety, superiority over physicians or frontier models, anything beyond neurology. Each claim also states what would refute it, in the abstract plan of the manuscript.
+
+## Status
+
+- Fig. 1 is approved (3 Dec 2026). Figs. 2–6 are drafts awaiting approval; several of their numbers are still placeholders ("xx").
+- The manuscript is a plan: each section says what goes there and why, and prose replaces it section by section.
+- No number is reportable yet: the policies are drafts until two physicians approve them, NeuroAgent-9B seeds 2 and 3 are training, and the two physician studies of Fig. 4 have not been done.
+
+## What is here
+
+| Path | Content |
 |---|---|
-| `manuscript/` | LaTeX source. `main.tex` plus one file per section in `sections/`; `references.bib` |
-| `figures/` | Main figures `figN.pdf` from `figN_svg.py` (Fig. 1 through `fig1_pdf.sh`), the headline draft `fig_headline_svg.py`; Extended Data drafts `fig_ed_*` and `tab_ed_*` in HTML/CSS (`python3 build.py`) |
-| `nmi-notes.md` | what NMI asks and what its reviewers ask (17 Nov 2026) |
-## Build
+| `manuscript/` | the LaTeX source, one file per section in `sections/` |
+| `figures/` | Figs. 1–6 (`figN.pdf`, drawn by `figN_svg.py`), the headline draft, Extended Data drafts (`fig_ed_*`, `tab_ed_*`) |
+| `nmi-notes.md` | what NMI and its reviewers ask, with sources (17 Nov 2026) |
 
-```bash
-cd paper/manuscript && tectonic main.tex
-```
-
-For now `main.tex` is a plan, not the manuscript: no section text yet. The abstract page holds the
-narrative and what the paper must prove (claims C1–C5, the evidence for each, and what would refute
-it). The overview page holds positioning, word budget, display items and risks. Every section then
-gives, in the same order: role in the narrative, what goes there, structure and length, artefacts
-and why they are needed, and status. Prose replaces these blocks section by section.
-
-## NMI limits (checked 26 Oct 2026)
-
-Main text ≤ 3,500 words (without abstract, Methods, references, legends) · abstract ≤ 150 words,
-no references · ≤ 6 display items · ~50 references · ≤ 10 Extended Data items · Results and Methods
-with subheadings, introduction and Discussion without · initial submission in any format (PDF),
-final in LaTeX with standard packages and numbered references pasted from the `.bbl`.
-
-## References
-
-`references.bib` merges `docs/research/*.bib` (26 Oct 2026). `sn-nature.bst` fails on
-`@inproceedings` ("You can't pop an empty literal stack"), so conference papers are written as
-`@article` with the proceedings in `journal`, which matches Nature's style ("Proc. ICLR"). Entries
-marked TODO in a `note` need their details checked.
+Elsewhere: the numbers in `results/`, the studies behind them in `analyses/`, every decision with its date in `docs/decisions.md`.
