@@ -18,6 +18,9 @@ set -uo pipefail
 SEED=${SEED:-1}
 SNAP=${SNAP:?SNAP=<code snapshot tar.gz on EOS>}
 STEPS=${STEPS:-500} LR=${LR:-2e-5} SAVE=${SAVE:-50} B=${B:-5913} ARMS=${ARMS:-policy outcome}
+# Standard RL recipe of 8 Dec 2026 (paper/grpo-recipe-audit.md): CASES=24 SAMPLING=standard LR=1e-5 STEPS=88 SAVE=5.
+# The defaults below keep E1 seed 1's recipe (2 cases, model-card sampling). VLLM_UTIL: 0.35 with two arms side by side.
+CASES=${CASES:-2} SAMPLING=${SAMPLING:-model-card} VLLM_UTIL=${VLLM_UTIL:-0.35}
 OUT=${OUT:-/eos/project-d/diagbox/dvc/aprotani/medical-agents/runs/e1_qwen3.5-9b/seed-$SEED}
 WEIGHTS=${WEIGHTS:-/eos/project-d/diagbox/dvc/NeuroAgent/checkpoints/paper-e1/qwen3.5-9b}
 export HF_HOME=/tmp/hf TOKENIZERS_PARALLELISM=false
@@ -59,8 +62,8 @@ arm() {  # arm REWARD [extra args]
     # Two colocated runs need about 75 GB: wait for free memory rather than collide.
     until [ "$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits)" -ge 45000 ]; do sleep 60; done
     python -m neuroagent.training.train_grpo --model qwen3.5-9b --split train --seed "$SEED" \
-      --max-steps "$STEPS" --learning-rate "$LR" --num-generations 8 --cases-per-step 2 --save-steps "$SAVE" \
-      --reward "$r" "$@" --vllm-gpu-memory-utilization 0.35 --allow-draft-policies --resume \
+      --max-steps "$STEPS" --learning-rate "$LR" --num-generations 8 --cases-per-step "$CASES" --save-steps "$SAVE" \
+      --rollout-sampling "$SAMPLING" --reward "$r" "$@" --vllm-gpu-memory-utilization "$VLLM_UTIL" --allow-draft-policies --resume \
       --output "$L/$r" --weights-dir "$WEIGHTS/$r/seed-$SEED" >> "$L/$r.log" 2>&1
     rc=$?; mark "$r attempt=$attempt exit=$rc"; [ $rc = 0 ] && break; sleep 120
   done

@@ -1,22 +1,24 @@
 #!/usr/bin/env bash
 # Qwen3.5-27B with the policy reward on the two H100 NVL of one HTCondor job (Andrea, 8 Dec 2026, paper/decisions.md
-# "Qwen3.5-27B trained with the policy reward"): the recipe of NeuroAgent-9B (e1_rtx.sh: 500 steps, lr 2e-5,
-# 8 generations x 2 cases, checkpoints every 50, 0.06 per unjustified action), no cost cap, seed 1. The trainer runs
+# "Qwen3.5-27B trained with the policy reward") with the standard RL recipe of 8 Dec 2026 (paper/grpo-recipe-audit.md;
+# Andrea: 24 cases x 8 generations per step as MedAction-RL, 5 epochs = 88 steps, lr 1e-5 for LoRA by the 10x rule,
+# rollouts at temperature 1 with no top-p/top-k/penalty), checkpoints every 5 steps, 0.06 per unjustified action,
+# no cost cap, seed 1. The 500-step run on the old recipe (2 x 8, lr 2e-5, model-card sampling) was stopped. The trainer runs
 # on the first GPU, the vLLM-LoRA rollout worker (neuroagent.training.remote_rollout) on the second; they talk only
 # through the EOS mailbox. Environment built as for the RTX trainings, in the job's scratch directory.
 #
 # Usage: put this line in AFS ~/private/condor_27b/cmd.sh (the runner starts it in the job directory):
 #   SNAP=/eos/.../code/grpo2_<commit>.tar.gz MODE=smoke|full bash /afs/.../grpo2_27b_htcondor.sh
-# MODE=smoke: 2 steps in their own folders (checks memory and the loop). MODE=full: 500 steps, resumable.
+# MODE=smoke: 2 steps in their own folders (checks memory and the loop). MODE=full: 88 steps, resumable.
 # Status in $OUT/status.txt; logs copied to $OUT on EOS every 10 min.
 set -uo pipefail
 SNAP=${SNAP:?SNAP=<code snapshot tar.gz on EOS>} MODE=${MODE:?MODE=smoke|full} SEED=${SEED:-1}
 J=$PWD  # the job's scratch directory
 RUNS=/eos/project-d/diagbox/dvc/aprotani/medical-agents/runs CK=/eos/project-d/diagbox/dvc/NeuroAgent/checkpoints
 if [ "$MODE" = smoke ]; then
-  STEPS=2 TAG=grpo27b-smoke-20261208
+  STEPS=2 TAG=grpo27b-std-smoke-20261208
 else
-  STEPS=500 TAG=grpo27b-policy-p06
+  STEPS=88 TAG=grpo27b-std-p06
 fi
 OUT=$RUNS/$TAG/seed-$SEED W=$CK/$TAG/seed-$SEED MAILBOX=$CK/$TAG/seed-$SEED/mailbox
 L=$J/$TAG-seed-$SEED
@@ -36,9 +38,14 @@ if [ ! -d "$R" ]; then mkdir -p "$R" && tar -xzf "$SNAP" -C "$R"; fi
 cd "$R" && find . -name '._*' -not -path './.git/*' -delete
 uv sync --all-packages --extra training > "$L/sync.log" 2>&1 || { mark "EXIT=sync"; cp "$L/sync.log" "$OUT/"; exit 1; }
 export PATH=$V/bin:$PATH
-export VLLM_CUDART_SO_PATH=$V/lib/python3.12/site-packages/nvidia/cu13/lib/libcudart.so.13
-grep -rl 'def find_loaded_library' $V/lib/python3.12/site-packages --include='*.py' \
+# The venv's Python minor version is uv's choice: find site-packages instead of assuming python3.12 (the 8 Dec run
+# logged "No such file or directory" here, so the libcudart patch below never applied on this node).
+SP=$(python -c 'import site; print(site.getsitepackages()[0])')
+[ -d "$SP/vllm" ] || { mark "EXIT=site-packages $SP"; exit 1; }
+export VLLM_CUDART_SO_PATH=$SP/nvidia/cu13/lib/libcudart.so.13
+grep -rl 'def find_loaded_library' "$SP" --include='*.py' \
   | xargs sed -i 's/if lib_name in line:/if lib_name in line and "_stub" not in line:/'
+grep -rq '"_stub" not in line' "$SP/vllm" || { mark "EXIT=cudart-patch"; exit 1; }
 python -c "import torch,vllm,trl,peft;print(torch.__version__,torch.version.cuda,vllm.__version__,trl.__version__,peft.__version__)" > "$L/env.txt" 2>&1
 python -c "from huggingface_hub import snapshot_download as s; print(s('Qwen/Qwen3.5-27B'))" >> "$L/env.txt" 2>&1 \
   || { mark "EXIT=model-download"; cp "$L/env.txt" "$OUT/"; exit 1; }
@@ -69,8 +76,8 @@ for attempt in 1 2 3; do
   # Smoke of 8 Dec: the trainer peaked at 82 of 94 GB with 2.4-2.9k-token sequences, and they grow in training;
   # expandable segments only cut allocator fragmentation (no change to what is computed).
   CUDA_VISIBLE_DEVICES=${idx[0]} PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python -m neuroagent.training.train_grpo --model qwen3.5-27b --split train \
-    --seed "$SEED" --max-steps "$STEPS" --learning-rate 2e-5 --num-generations 8 --cases-per-step 2 --save-steps 50 \
-    --reward policy --unjustified-penalty 0.06 --allow-draft-policies --resume --rollout-mailbox "$MAILBOX" \
+    --seed "$SEED" --max-steps "$STEPS" --learning-rate 1e-5 --num-generations 8 --cases-per-step 24 --save-steps 5 \
+    --rollout-sampling standard --reward policy --unjustified-penalty 0.06 --allow-draft-policies --resume --rollout-mailbox "$MAILBOX" \
     --output "$L/policy" --weights-dir "$W" >> "$L/policy.log" 2>&1
   rc=$?; mark "trainer attempt=$attempt exit=$rc"; [ $rc = 0 ] && break; sleep 120
 done

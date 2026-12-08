@@ -87,6 +87,8 @@ logger = logging.getLogger(__name__)
 PACK_ROWS = int(os.environ.get("GRPO_PACK_ROWS", "4"))
 
 ADAPTER_FILES = ("adapter_config.json", "adapter_model.safetensors")
+# Request keys that change the sampling distribution; dropped from the model card's defaults for standard RL rollouts.
+SAMPLING_KEYS = ("temperature", "top_p", "top_k", "min_p", "presence_penalty", "frequency_penalty", "repetition_penalty")
 LORA_RANK = 16
 
 
@@ -464,6 +466,7 @@ def build_trainer(
     vllm_gpu_memory_utilization: float,
     seed: int,
     rollout_temperature: float | None = None,
+    rollout_sampling: str = "standard",
     save_steps: int = 5,
     prefix_sharing: bool = True,
     verify_packing: bool = False,
@@ -550,9 +553,19 @@ def build_trainer(
     pack_rows = min(PACK_ROWS, num_generations) if packable else 1
     if num_generations % pack_rows:
         raise ValueError(f"num_generations ({num_generations}) must be a multiple of {pack_rows}")
-    # GRPO needs stochastic rollouts: a greedy model-card default (Granite) yields identical
-    # samples per group (no advantage) and a zero temperature breaks the trainer's logit scaling.
-    request = {**entry["request_defaults"], "temperature": rollout_temperature or entry["request_defaults"].get("temperature") or 1.0}
+    if rollout_sampling == "standard":
+        # Standard RL sampling (Andrea, 8 Dec 2026; paper/grpo-recipe-audit.md): temperature 1.0, no top-p/top-k
+        # cut, no penalty, as in verl's rollout defaults, TRL's GRPOConfig defaults, DAPO, Dr. GRPO, RAGEN, GiGPO,
+        # SkyRL and MedAction-RL. The engines return processed log-probs, so any cut or penalty there would make the
+        # sampler's distribution differ from the trainer's full-vocabulary one and bias the IS ratios. Only the
+        # chat-template switches (thinking off) are kept from the model card; evaluation keeps the model card.
+        request = {key: value for key, value in entry["request_defaults"].items() if key not in SAMPLING_KEYS}
+        request.update(temperature=rollout_temperature or 1.0, top_p=1.0, top_k=0, presence_penalty=0.0)
+    else:
+        # E1 seed 1 and the runs before 8 Dec 2026: rollouts sampled at the model card's chat settings.
+        # GRPO needs stochastic rollouts: a greedy model-card default (Granite) yields identical
+        # samples per group (no advantage) and a zero temperature breaks the trainer's logit scaling.
+        request = {**entry["request_defaults"], "temperature": rollout_temperature or entry["request_defaults"].get("temperature") or 1.0}
     if request["temperature"] <= 0:
         request["temperature"] = 1.0
     if rollout_mailbox is not None:
@@ -1013,6 +1026,9 @@ def main() -> None:
     parser.add_argument("--max-completion-tokens", type=int, default=4096)
     parser.add_argument("--vllm-gpu-memory-utilization", type=float, default=0.8)
     parser.add_argument("--rollout-temperature", type=float, default=None, help="override the model card's sampling temperature for rollouts")
+    parser.add_argument("--rollout-sampling", choices=["standard", "model-card"], default="standard",
+                        help="standard: temperature 1, no top-p/top-k, no penalty (RL recipes); model-card: the chat settings "
+                             "(E1 seed 1 and the runs before 8 Dec 2026)")
     parser.add_argument("--save-steps", type=int, default=5, help="adapter checkpoint interval (a VM stop must not lose the run)")
     parser.add_argument("--no-prefix-sharing", action="store_true", help="train one row at a time even when the group prompt could be shared")
     parser.add_argument("--verify-packing", action="store_true", help="also compute per-row log-probs on the first batch and log the gap")
@@ -1073,6 +1089,7 @@ def main() -> None:
         vllm_gpu_memory_utilization=args.vllm_gpu_memory_utilization,
         seed=args.seed,
         rollout_temperature=args.rollout_temperature,
+        rollout_sampling=args.rollout_sampling,
         save_steps=args.save_steps,
         prefix_sharing=not args.no_prefix_sharing,
         verify_packing=args.verify_packing,
