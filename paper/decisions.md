@@ -458,3 +458,19 @@ numbers (no source for the values), or keeping the rule strict and reporting abo
 - One training seed now; more only if time and the result justify it.
 - Checkpoints every 50 steps, chosen as in D7 (own training reward on validation, 60 cases x 3 seeds), validated on
   the H100 node as soon as the training finishes.
+
+## Standard RL recipe for every GRPO run (8 Dec 2026, Andrea)
+
+- The audit `paper/grpo-recipe-audit.md` found three settings without a source in the old recipe (E1 seed 1, seeds 2-3
+  and the first 27B run): rollouts sampled at the model card's chat settings (0.7 / 0.8 / top-k 20 / presence 1.5),
+  2 cases x 8 generations per step, lr 2e-5. Andrea stopped every run (seeds 2-3 of NeuroAgent-9B at steps 189-194,
+  the 27B at step 23) and asked for the standard recipe on both models.
+- New recipe: rollouts at temperature 1, no top-p/top-k, no penalty (verl, TRL, DAPO, Dr. GRPO, agent papers);
+  24 cases x 8 generations = 192 episodes per step (MedAction-RL, arXiv 2605.07305: same model, clinical test
+  ordering); 5 epochs over the 419 training cases = 88 steps; lr 1e-5 (LoRA at 10x the full fine-tuning 1e-6,
+  "LoRA Without Regret"); checkpoints every 5 steps. Unchanged and sourced: LoRA r16 / alpha 32 on all decoder
+  linears, AdamW, clip 1.0, KL 0, token-level loss, group mean with batch std, one update per batch, truncated IS
+  cap 3, 12 turns, policy reward v3 with 0.06 per unjustified action, thinking off. Evaluation keeps the model card.
+- Machines: Qwen3.5-9B on the RTX PRO 6000 (colocated), Qwen3.5-27B on the two H100 NVL of HTCondor job 4826559
+  (trainer + vLLM-LoRA worker). Smoke tests of 2 steps first, then a second check of every setting with Andrea
+  before the full runs. Code de15fb99.
