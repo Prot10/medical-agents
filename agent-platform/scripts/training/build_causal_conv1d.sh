@@ -11,7 +11,7 @@ VENV=${VENV:?VENV=<training venv>}
 CACHE=${CACHE:-/eos/project-d/diagbox/dvc/aprotani/medical-agents/wheels}
 VERSION=1.7.0
 PY=$VENV/bin/python
-TAG=$($PY -c 'import torch; print("torch" + torch.__version__.split("+")[0] + "-cu" + torch.version.cuda)')
+TAG=$($PY -c 'import sys, torch; print("torch" + torch.__version__.split("+")[0] + "-cu" + torch.version.cuda + "-cp%d%d" % sys.version_info[:2])')
 CUDA=$($PY -c 'import torch; print(torch.version.cuda)')
 DIR=$CACHE/causal_conv1d-$VERSION-$TAG
 if ! ls "$DIR"/causal_conv1d-*.whl > /dev/null 2>&1; then
