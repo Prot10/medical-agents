@@ -28,26 +28,33 @@ dev = ["pytest>=7.0", "pytest-asyncio"]
 # Only presentations/*/make_figures.py plots; not needed at runtime.
 figures = ["matplotlib"]
 training = [
-    "torch>=2.2",
+    # Training stack, newest compatible releases (Andrea, 8 Dec 2026: the best, current libraries and every free
+    # speed-up on every GPU). The chain: TRL 1.19.0 (newest) caps vLLM <0.35, so vLLM 0.34.0; vLLM 0.34.0 pins
+    # torch 2.14.0 and transformers <5.23, so transformers 5.22.2. Serving for evaluation keeps its own venv
+    # (scripts/runtime), so the paper's evaluation stack does not move with training.
+    "torch==2.14.0",
     # TRL >=1.8 renders conversational prompt/completion examples with a `tools` column and
     # per-example `chat_template_kwargs`, which is what lets SFT train on the exact transcript
     # the harness sends at inference (see training/train_sft.py).
-    "transformers>=5.16.1,<5.20",  # the range vLLM 0.32 requires
-    "peft>=0.21",
-    "trl>=1.17,<1.18",
+    "transformers>=5.22.2,<5.23",
+    "peft>=0.22.0",
+    "trl>=1.19.0,<1.20",
     "datasets>=3.0",
-    "accelerate>=1.0",
-    # Qwen3.5 is a hybrid model: its gated-delta-net layers run a slow pure-torch
-    # fallback unless fla supplies the Triton delta-rule kernels. Measured 2.2x faster
-    # SFT step time on an A100 (66s -> 30s/step). Pure Triton, no nvcc needed. The sibling
-    # `causal-conv1d` and `flash-attn` are deliberately NOT here: no cu13/py313 wheels
-    # exist, they need nvcc, and torch SDPA already covers full attention.
-    "flash-linear-attention>=0.6",
-    # GRPO rollouts run in-process (TRL colocate mode) on the single training GPU. Pinned to the
-    # serving venv's version: 0.32 is the newest TRL 1.17 allows and the first we measured with
-    # prefix cache on Qwen3.5 inside the noise floor. Since 0.26 Qwen3.5's delta-net runs on
-    # TileLang kernels that need nvcc on the host. Keep both venvs on the same version.
-    "vllm==0.32.0",
+    "accelerate>=1.16.0",
+    # Qwen3.5 is a hybrid model: its gated-delta-net layers run a slow pure-torch fallback unless fla supplies the
+    # Triton delta-rule kernels (measured 2.2x faster SFT step on an A100, 66s -> 30s/step).
+    "flash-linear-attention>=0.6.1",
+    # Its short convolutions run transformers' pure-torch fallback unless `causal_conv1d` is importable. No wheel
+    # exists for torch 2.14 (PyPI sdist only, GitHub and HF-hub builds stop at torch 2.10/2.12), so the launchers
+    # build Dao-AILab causal-conv1d 1.7.0 once per (torch, CUDA, GPU arch) with pip's nvcc and cache the wheel on EOS
+    # (scripts/training/build_causal_conv1d.sh).
+    # Fused Triton RMSNorm, SwiGLU and RoPE for Qwen3.5 (apply_liger_kernel_to_qwen3_5; our own log-prob head, so
+    # Liger's fused cross-entropy stays off).
+    "liger-kernel>=0.8.6",
+    # Hub kernels (kernels-community): FlashAttention 3 for the full-attention layers on Hopper.
+    "kernels>=0.19.1",
+    # GRPO rollouts: vLLM in-process (colocated) or in the remote worker. 0.34.0 is the newest TRL 1.19 allows.
+    "vllm==0.34.0",
     "ninja",
 ]
 

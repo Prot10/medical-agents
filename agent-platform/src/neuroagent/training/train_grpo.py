@@ -335,6 +335,42 @@ def _base_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return messages[:-1] if len(messages) > 2 and messages[-1]["role"] == "user" else messages
 
 
+def select_kernels(model_config, kernels: str, *, packable: bool) -> dict[str, Any]:
+    """Optional kernels for the training forward (Andrea, 8 Dec 2026: every free speed-up on every GPU).
+
+    `fast`: Liger's fused RMSNorm, SwiGLU and RoPE for Qwen3.5 (its fused cross-entropy stays off: the log-probs come
+    from our own head); FlashAttention 3 from the kernels hub for the full-attention layers on Hopper; Dao-AILab
+    causal_conv1d for the short convolutions when installed (build_causal_conv1d.sh); scripts/training/bench_kernels.py
+    measures each against the plain path (time and log-prob gap). `plain`: transformers' own paths (fla's delta-rule
+    kernels, SDPA, pure-torch short convolution). A packable model keeps FlexAttention for its packed groups.
+    """
+    import importlib.util
+
+    import torch
+
+    active: dict[str, Any] = {"mode": kernels, "liger": False, "attention": "sdpa", "causal_conv1d": False}
+    qwen35 = getattr(model_config, "model_type", None) == "qwen3_5"
+    if qwen35:
+        active["causal_conv1d"] = importlib.util.find_spec("causal_conv1d") is not None
+        if kernels == "plain":
+            import sys
+
+            sys.modules["causal_conv1d"] = None  # transformers takes its pure-torch short convolution
+            active["causal_conv1d"] = False
+        elif not active["causal_conv1d"]:
+            logger.warning("causal_conv1d is not installed: Qwen3.5's short convolutions run the pure-torch fallback")
+    if kernels != "fast":
+        return active
+    if qwen35:
+        from liger_kernel.transformers import apply_liger_kernel_to_qwen3_5
+
+        apply_liger_kernel_to_qwen3_5(rope=True, rms_norm=True, swiglu=True, cross_entropy=False, fused_linear_cross_entropy=False)
+        active["liger"] = True
+    if not packable and torch.cuda.is_available() and torch.cuda.get_device_capability() == (9, 0):
+        active["attention"] = "kernels-community/flash-attn3"
+    return active
+
+
 def assemble_sequence(tokenizer, records: list[TurnRecord], template_kwargs: dict[str, Any] | None = None) -> Sequence:
     """One training sequence per episode, every action conditioned on the exact tokens the sampler saw.
 
@@ -499,6 +535,7 @@ def build_trainer(
     seed: int,
     rollout_temperature: float | None = None,
     rollout_sampling: str = "standard",
+    kernels: str = "plain",
     save_steps: int = 5,
     prefix_sharing: bool = True,
     verify_packing: bool = False,
@@ -578,6 +615,10 @@ def build_trainer(
     model_config = AutoConfig.from_pretrained(entry["hf_model_id"])
     multimodal = getattr(model_config, "vision_config", None) is not None
     packing = packing_config(model_config) if prefix_sharing else None
+    active_kernels = select_kernels(model_config, kernels, packable=packing is not None)
+    Path(output_dir).mkdir(parents=True, exist_ok=True)
+    Path(output_dir, "kernels.json").write_text(json.dumps(active_kernels, indent=2))
+    logger.info("training kernels %s", active_kernels)
     packable = packing is not None
     # A micro-batch is one backward. Packed, it is a slice of one group that fits the A100 as a
     # single graph (~20k tokens: prompt + 4 completions, measured); a whole group of 8 packs to
@@ -1012,7 +1053,7 @@ def build_trainer(
         # With a remote rollout worker no engine shares this GPU, so the policy loads straight onto it: a 27B in bf16
         # (54 GB) would not fit in the 66 GB of RAM of the HTCondor job otherwise (8 Dec 2026). Same weights either way.
         model_init_kwargs={"dtype": "bfloat16", "device_map": "cpu" if rollout_mailbox is None else "cuda",
-                           **({"attn_implementation": ATTN_IMPLEMENTATION} if packable else {})},
+                           "attn_implementation": ATTN_IMPLEMENTATION if packable else active_kernels["attention"]},
         max_steps=max_steps,
         learning_rate=learning_rate,
         lr_scheduler_type=lr_schedule,
@@ -1106,6 +1147,9 @@ def main() -> None:
     parser.add_argument("--rollout-sampling", choices=["standard", "model-card"], default="standard",
                         help="standard: temperature 1, no top-p/top-k, no penalty (RL recipes); model-card: the chat settings "
                              "(E1 seed 1 and the runs before 8 Dec 2026)")
+    parser.add_argument("--kernels", choices=["fast", "plain"], default="plain",
+                        help="fast: Liger (Qwen3.5), FlashAttention 3 on Hopper, causal_conv1d when installed; plain: "
+                             "transformers' own paths (see select_kernels)")
     parser.add_argument("--save-steps", type=int, default=5, help="adapter checkpoint interval (a VM stop must not lose the run)")
     parser.add_argument("--no-prefix-sharing", action="store_true", help="train one row at a time even when the group prompt could be shared")
     parser.add_argument("--verify-packing", action="store_true", help="also compute per-row log-probs on the first batch and log the gap")
@@ -1167,6 +1211,7 @@ def main() -> None:
         seed=args.seed,
         rollout_temperature=args.rollout_temperature,
         rollout_sampling=args.rollout_sampling,
+        kernels=args.kernels,
         save_steps=args.save_steps,
         prefix_sharing=not args.no_prefix_sharing,
         verify_packing=args.verify_packing,

@@ -38,6 +38,9 @@ if [ ! -d "$R" ]; then mkdir -p "$R" && tar -xzf "$SNAP" -C "$R"; fi
 cd "$R" && find . -name '._*' -not -path './.git/*' -delete
 uv sync --all-packages --extra training > "$L/sync.log" 2>&1 || { mark "EXIT=sync"; cp "$L/sync.log" "$OUT/"; exit 1; }
 export PATH=$V/bin:$PATH
+# Dao-AILab causal_conv1d for Qwen3.5's short convolutions (wheel built once per torch/CUDA, cached on EOS).
+VENV=$V bash "$R/agent-platform/scripts/training/build_causal_conv1d.sh" > "$L/causal_conv1d.log" 2>&1 \
+  || { mark "EXIT=causal_conv1d"; cp "$L/causal_conv1d.log" "$OUT/"; exit 1; }
 # The venv's Python minor version is uv's choice: find site-packages instead of assuming python3.12 (the 8 Dec run
 # logged "No such file or directory" here, so the libcudart patch below never applied on this node).
 SP=$(python -c 'import site; print(site.getsitepackages()[0])')
