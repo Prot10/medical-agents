@@ -66,7 +66,9 @@ nvidia-smi --query-gpu=timestamp,index,utilization.gpu,memory.used --format=csv,
     mark "worker attempt=$attempt exit=$?"; sleep 60
   done ) & WORKER=$!
 for attempt in 1 2 3; do
-  CUDA_VISIBLE_DEVICES=${idx[0]} python -m neuroagent.training.train_grpo --model qwen3.5-27b --split train \
+  # Smoke of 8 Dec: the trainer peaked at 82 of 94 GB with 2.4-2.9k-token sequences, and they grow in training;
+  # expandable segments only cut allocator fragmentation (no change to what is computed).
+  CUDA_VISIBLE_DEVICES=${idx[0]} PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python -m neuroagent.training.train_grpo --model qwen3.5-27b --split train \
     --seed "$SEED" --max-steps "$STEPS" --learning-rate 2e-5 --num-generations 8 --cases-per-step 2 --save-steps 50 \
     --reward policy --unjustified-penalty 0.06 --allow-draft-policies --resume --rollout-mailbox "$MAILBOX" \
     --output "$L/policy" --weights-dir "$W" >> "$L/policy.log" 2>&1
