@@ -437,3 +437,14 @@ numbers (no source for the values), or keeping the rule strict and reporting abo
 - Fig. 6b models: NeuroAgent-9B and the larger references Qwen3.5-27B, Gemma 4 31B, Granite 4.1 30B, Llama 3.3 70B,
   gpt-oss-120b and MedGemma 2 26B; GLM-5.3-Flash with tokens only (API). Not Qwen3.8-27B nor Qwen4-35B-A3B: they are
   later generations (Andrea).
+
+## Advisor that discusses each test with the agent (7-8 Dec 2026, Andrea, design only)
+
+- A second instance discusses each proposed test with the agent before the tool runs: the agent proposes with a
+  short reason, the advisor agrees or names a better test, and so on for **up to 3 rounds**; then the agent commits
+  to one typed action. The discussion is kept as a plugin event and never replayed; the main transcript keeps only
+  the decision and its result (as the multi-agent panel does).
+- Memory: a test the advisor refused may become useful after new evidence, so the agent keeps a short record of the
+  refused tests and of the order of the tests done (Andrea, 8 Dec). Form of that record to be drafted and shown.
+- First without fine-tuning (prompt-only advisor); training an advisor is decided after these results.
+- Arms, prompt and the validation rule are to be drafted and approved before any run.
